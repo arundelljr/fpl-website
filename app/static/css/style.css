@@ -1,0 +1,390 @@
+/* ── Design tokens ──────────────────────────────────────────────────────────
+   Colours carried over from the old Streamlit theme (.streamlit/config.toml). */
+:root {
+  color-scheme: dark;
+
+  --bg:             #360d3a;  /* page background (old backgroundColor) */
+  --surface:        #45154b;  /* cards and chart surface */
+  --surface-raised: #521b59;  /* hover, tooltip */
+  --accent:         #04f5ff;  /* links, active nav, buttons (old primaryColor) */
+  --green:          #1ca840;  /* old secondaryBackgroundColor */
+  --table-head:     #963cff;  /* old dataframeHeaderBackgroundColor */
+
+  --text-primary:   #ffffff;
+  --text-secondary: #cdb8d0;  /* 7.8:1 on --surface */
+  --text-muted:     #b39cb7;  /* 5.7:1 on --surface */
+
+  --grid:           #57295d;  /* hairlines */
+  --axis:           #8f7594;
+  --border:         rgba(255, 255, 255, 0.10);
+
+  /* Chart lines: neutral for everyone, dimmer when someone is highlighted */
+  --line-muted:     #8f7594;  /* 3.5:1 on --surface */
+  --line-dim:       #63406a;
+
+  /* Highlight colours: first three slots of the validated dark categorical
+     palette (dataviz skill), each ≥ 4.1:1 on --surface */
+  --series-1:       #338ced;
+  --series-2:       #e76624;
+  --series-3:       #00a888;
+
+  --radius: 10px;
+  --shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* ── Base ───────────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text-primary);
+  line-height: 1.5;
+  min-height: 100vh;
+}
+
+a { color: var(--accent); }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Navbar ─────────────────────────────────────────────────────────────── */
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  padding: 0.75rem 1.5rem;
+  background: #2a0a2e;
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+.navbar-brand {
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: var(--text-primary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.navbar-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.nav-link {
+  display: block;
+  padding: 0.4rem 0.85rem;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.nav-link:hover { background: rgba(255, 255, 255, 0.08); color: var(--text-primary); }
+.nav-link.active { background: rgba(4, 245, 255, 0.14); color: var(--accent); }
+
+/* ── Status bar ─────────────────────────────────────────────────────────── */
+.status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0.75rem 1.5rem 0;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.status-gw { color: var(--text-primary); font-weight: 600; }
+.status-sep { margin: 0 0.35rem; }
+.status-bar form { margin: 0; }
+
+/* ── Layout ─────────────────────────────────────────────────────────────── */
+.container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 1.25rem 1.5rem 3rem;
+}
+
+.page-header { margin-bottom: 1.5rem; }
+
+.page-title {
+  margin: 0;
+  font-size: clamp(1.5rem, 3vw, 2.1rem);
+  line-height: 1.2;
+}
+
+.page-subtitle {
+  margin: 0.35rem 0 0;
+  color: var(--text-secondary);
+}
+
+.accent { color: var(--accent); }
+.muted { color: var(--text-muted); }
+
+/* ── Buttons & alerts ───────────────────────────────────────────────────── */
+.btn {
+  display: inline-block;
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn:hover { background: var(--accent); color: var(--bg); }
+
+.alert {
+  margin-bottom: 1.25rem;
+  padding: 0.65rem 1rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.9rem;
+}
+
+.alert-ok   { border-color: var(--green); }
+.alert-info { border-color: var(--accent); }
+.alert-warn { border-color: #fbb315; }
+.alert-warn::before { content: "⚠ "; color: #fbb315; }
+
+/* ── Cards ──────────────────────────────────────────────────────────────── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1.1rem 1.25rem 1.25rem;
+  min-width: 0;
+}
+
+.card-header { margin-bottom: 0.75rem; }
+
+.card-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.card-note {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.empty { color: var(--text-secondary); margin: 0.5rem 0 0; }
+
+.error-card { max-width: 640px; }
+.error-card p { color: var(--text-secondary); }
+
+/* ── Home ───────────────────────────────────────────────────────────────── */
+.link-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem;
+}
+
+.link-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.link-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.link-card-title { font-weight: 650; font-size: 1.1rem; color: var(--accent); }
+.link-card-text { color: var(--text-secondary); font-size: 0.9rem; }
+
+/* ── Tables ─────────────────────────────────────────────────────────────── */
+.table-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.table-grid + .table-grid { margin-top: 1.25rem; }
+.table-grid-wide { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); }
+
+@media (max-width: 900px) {
+  .table-grid-wide { grid-template-columns: 1fr; }
+}
+
+.table-wrapper { overflow-x: auto; }
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.table th {
+  background: var(--table-head);
+  color: var(--text-primary);
+  font-weight: 600;
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  white-space: nowrap;
+}
+
+.table thead th:first-child { border-top-left-radius: 6px; }
+.table thead th:last-child { border-top-right-radius: 6px; }
+
+.table td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--grid);
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.table tbody tr:hover td,
+.table tbody tr:hover th { background: rgba(255, 255, 255, 0.04); }
+
+.table tbody th {
+  background: none;
+  font-weight: 500;
+}
+
+.table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table td.pos { color: var(--text-muted); width: 2.5rem; }
+
+.cell-sub {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+/* ── Season tracker ─────────────────────────────────────────────────────── */
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.manager-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.manager-chip:hover { border-color: var(--text-muted); color: var(--text-primary); }
+.manager-chip[aria-pressed="true"] { border-color: var(--text-secondary); color: var(--text-primary); background: var(--surface-raised); }
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid var(--line-muted);
+  flex-shrink: 0;
+}
+
+.manager-chip[aria-pressed="true"] .swatch { border-color: transparent; }
+
+.rank-chart { position: relative; }
+.rank-chart svg { display: block; overflow: visible; touch-action: pan-y; font-family: var(--font); }
+
+.rank-chart .grid line { stroke: var(--grid); stroke-width: 1; shape-rendering: crispEdges; }
+.rank-chart .tick { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.rank-chart .axis-title { fill: var(--text-secondary); font-size: 12px; }
+.rank-chart .crosshair { stroke: var(--axis); stroke-width: 1; }
+
+.rank-chart .series-line {
+  fill: none;
+  stroke: var(--line-muted);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.rank-chart svg.has-focus .series-line { stroke: var(--line-dim); }
+
+.rank-chart .hl-line {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.rank-chart .hl-marker { stroke: var(--surface); stroke-width: 2; pointer-events: none; }
+
+.rank-chart .series-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  stroke-linejoin: round;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.rank-chart .end-label { fill: var(--text-secondary); font-size: 12px; cursor: pointer; }
+.rank-chart svg.has-focus .end-label { fill: var(--axis); }
+.rank-chart svg.has-focus .end-label.is-focused { fill: var(--text-primary); font-weight: 600; }
+
+.chart-tooltip {
+  position: absolute;
+  z-index: 10;
+  min-width: 200px;
+  padding: 0.6rem 0.75rem;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  font-size: 0.8rem;
+  pointer-events: none;
+}
+
+.chart-tooltip .tt-title { font-weight: 650; margin-bottom: 0.35rem; }
+.chart-tooltip table { border-collapse: collapse; width: 100%; }
+.chart-tooltip th { color: var(--text-muted); font-weight: 500; text-align: left; padding: 0 0.4rem 0.2rem 0; }
+.chart-tooltip td { padding: 0.08rem 0.4rem 0.08rem 0; color: var(--text-secondary); white-space: nowrap; }
+.chart-tooltip .num { text-align: right; font-variant-numeric: tabular-nums; }
+.chart-tooltip tr.is-focused td { color: var(--text-primary); font-weight: 600; }
+.chart-tooltip .swatch { width: 8px; height: 8px; margin-right: 0.35rem; border: none; }
+
+.table-view { margin-top: 1.25rem; }
+.table-view summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; margin-bottom: 0.75rem; }

@@ -1,0 +1,176 @@
+"""FPL API client with an in-memory cache.
+
+One "snapshot" holds everything the site needs: the league standings, the
+season's gameweeks, and each manager's gameweek history. A manager's history
+already carries points, bench points, transfer hits and chips per gameweek, so
+a snapshot costs 2 + (number of managers) requests, made concurrently.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+import httpx
+
+from app.config import settings
+
+BASE_URL = "https://fantasy.premierleague.com/api"
+USER_AGENT = "fpl-league-site/2.0"
+MAX_STANDINGS_PAGES = 10  # 50 managers a page
+
+log = logging.getLogger(__name__)
+
+
+class FPLDataUnavailable(Exception):
+    """The FPL API could not be reached and there is no cached data to fall back on."""
+
+
+@dataclass(frozen=True, eq=False)
+class Snapshot:
+    league_id: int
+    league_name: str
+    standings: list[dict]
+    events: list[dict]
+    histories: dict[int, dict]
+    fetched_at: datetime
+
+
+async def _get_json(client: httpx.AsyncClient, path: str) -> dict:
+    response = await client.get(f"{BASE_URL}{path}")
+    response.raise_for_status()
+    return response.json()
+
+
+async def _fetch_standings(client: httpx.AsyncClient, league_id: int) -> tuple[str, list[dict]]:
+    results: list[dict] = []
+    for page in range(1, MAX_STANDINGS_PAGES + 1):
+        data = await _get_json(client, f"/leagues-classic/{league_id}/standings/?page_standings={page}")
+        results.extend(data["standings"]["results"])
+        if not data["standings"].get("has_next"):
+            break
+    return data["league"]["name"], results
+
+
+async def fetch_snapshot(league_id: int, transport: httpx.AsyncBaseTransport | None = None) -> Snapshot:
+    async with httpx.AsyncClient(
+        timeout=15,
+        headers={"User-Agent": USER_AGENT},
+        limits=httpx.Limits(max_connections=6),
+        follow_redirects=True,
+        transport=transport,
+    ) as client:
+        bootstrap_task = asyncio.create_task(_get_json(client, "/bootstrap-static/"))
+        try:
+            league_name, standings = await _fetch_standings(client, league_id)
+            histories = await asyncio.gather(
+                *(_get_json(client, f"/entry/{row['entry']}/history/") for row in standings)
+            )
+            bootstrap = await bootstrap_task
+        finally:
+            bootstrap_task.cancel()
+
+    return Snapshot(
+        league_id=league_id,
+        league_name=league_name,
+        standings=standings,
+        events=bootstrap["events"],
+        histories={row["entry"]: history for row, history in zip(standings, histories)},
+        fetched_at=datetime.now(timezone.utc),
+    )
+
+
+class SnapshotCache:
+    """Holds the latest snapshot; refetches when it is older than the TTL.
+
+    If a refetch fails, the previous snapshot keeps being served (and
+    `last_error` says why) until the FPL API answers again.
+    """
+
+    def __init__(
+        self,
+        league_id: int,
+        ttl: float,
+        refresh_cooldown: float,
+        retry_after_error: float,
+        transport: httpx.AsyncBaseTransport | None = None,
+        clock=time.monotonic,
+    ):
+        self.league_id = league_id
+        self.ttl = ttl
+        self.refresh_cooldown = refresh_cooldown
+        self.retry_after_error = retry_after_error
+        self.transport = transport
+        self.clock = clock
+        self.snapshot: Snapshot | None = None
+        self.last_error: str | None = None
+        self._fetched_at = float("-inf")
+        self._next_attempt_at = float("-inf")
+        self._lock = asyncio.Lock()
+
+    def _is_fresh(self) -> bool:
+        return self.snapshot is not None and self.clock() - self._fetched_at < self.ttl
+
+    async def get(self) -> Snapshot:
+        if self._is_fresh() or (self.snapshot is not None and self.clock() < self._next_attempt_at):
+            return self.snapshot
+        async with self._lock:
+            if self._is_fresh():  # another request refreshed it while we waited
+                return self.snapshot
+            if self.snapshot is not None and self.clock() < self._next_attempt_at:
+                return self.snapshot
+            return await self._refetch()
+
+    async def refresh(self) -> str:
+        """Refetch now, unless the data was fetched very recently.
+
+        Returns "done", "cooldown" or "failed".
+        """
+        async with self._lock:
+            if self.snapshot is not None and self.clock() - self._fetched_at < self.refresh_cooldown:
+                return "cooldown"
+            try:
+                await self._refetch()
+            except FPLDataUnavailable:
+                return "failed"
+            return "failed" if self.last_error else "done"
+
+    async def _refetch(self) -> Snapshot:
+        try:
+            snapshot = await fetch_snapshot(self.league_id, transport=self.transport)
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+            log.warning("FPL fetch failed: %r", exc)
+            self.last_error = _describe(exc)
+            self._next_attempt_at = self.clock() + self.retry_after_error
+            if self.snapshot is None:
+                raise FPLDataUnavailable(self.last_error) from exc
+            return self.snapshot
+        self.snapshot = snapshot
+        self.last_error = None
+        self._fetched_at = self.clock()
+        return snapshot
+
+
+def _describe(exc: Exception) -> str:
+    if isinstance(exc, httpx.HTTPStatusError):
+        if exc.response.status_code == 404:
+            return "The FPL API doesn't recognise this league ID."
+        if exc.response.status_code == 503:
+            return "The FPL game is being updated."
+        return f"The FPL API returned an error ({exc.response.status_code})."
+    if isinstance(exc, httpx.TimeoutException):
+        return "The FPL API took too long to respond."
+    if isinstance(exc, httpx.HTTPError):
+        return "Couldn't connect to the FPL API."
+    return "The FPL API returned data in an unexpected shape."
+
+
+cache = SnapshotCache(
+    league_id=settings.LEAGUE_ID,
+    ttl=settings.CACHE_TTL_SECONDS,
+    refresh_cooldown=settings.REFRESH_COOLDOWN_SECONDS,
+    retry_after_error=settings.RETRY_AFTER_ERROR_SECONDS,
+)

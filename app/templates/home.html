@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Welcome to <span class="accent">{{ site_name }}</span></h1>
+  <p class="page-subtitle">{{ stats.managers | length }} managers · {{ status.gameweek }}</p>
+</div>
+
+<div class="link-grid">
+  <a class="link-card" href="/league_tables">
+    <span class="link-card-title">League Tables</span>
+    <span class="link-card-text">Standings, recent form and a projected final table.</span>
+  </a>
+  <a class="link-card" href="/scoring_info">
+    <span class="link-card-title">Scoring Info</span>
+    <span class="link-card-text">Best gameweeks, points left on the bench and chip scores.</span>
+  </a>
+  <a class="link-card" href="/season_tracker">
+    <span class="link-card-title">Season Tracker</span>
+    <span class="link-card-text">How everyone's league position has moved, week by week.</span>
+  </a>
+</div>
+{% endblock %}

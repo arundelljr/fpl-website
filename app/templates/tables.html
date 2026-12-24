@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import data_table %}
+
+{% block title %}{{ title }} · {{ site_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">{{ title }}</h1>
+</div>
+
+<div class="table-grid">
+  {% for table in tables %}{{ data_table(table) }}{% endfor %}
+</div>
+
+{% if wide_tables %}
+<div class="table-grid table-grid-wide">
+  {% for table in wide_tables %}{{ data_table(table) }}{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

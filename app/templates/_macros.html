@@ -1,0 +1,35 @@
+{% macro data_table(table) %}
+<section class="card">
+  <header class="card-header">
+    <h2 class="card-title">{{ table.title }}</h2>
+    {% if table.note %}<p class="card-note">{{ table.note }}</p>{% endif %}
+  </header>
+  {% if table.rows %}
+  <div class="table-wrapper">
+    <table class="table">
+      <thead>
+        <tr>
+          {% for col in table.columns %}
+          <th scope="col" class="{% if col.numeric %}num{% endif %}">{{ col.label }}</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in table.rows %}
+        <tr>
+          {% for col in table.columns %}
+          <td class="{% if col.numeric %}num{% endif %}{% if col.key == 'pos' %} pos{% endif %}">
+            {{ row[col.key] }}
+            {% if col.sub_key and row[col.sub_key] %}<span class="cell-sub">{{ row[col.sub_key] }}</span>{% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">{{ table.empty_message }}</p>
+  {% endif %}
+</section>
+{% endmacro %}

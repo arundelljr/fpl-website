@@ -1,0 +1,48 @@
+# FPL league site
+
+A website for a Fantasy Premier League classic league. It shows:
+
+- **League Tables**: the standings, form over the last five finished gameweeks, and a projected final table if that form continues.
+- **Scoring Info**: each manager's best gameweek, points left on the bench, chip scores and the top scorer of every gameweek.
+- **Season Tracker**: an interactive chart of everyone's league position, week by week.
+
+All data comes from the public FPL API, so the site needs no keys or logins. It's a small FastAPI app that renders Jinja templates. It used to be a Streamlit app.
+
+## Run it locally
+
+```sh
+python3.11 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+cp .env.example .env          # then set LEAGUE_ID
+.venv/bin/uvicorn app.main:app --reload --port 8080
+```
+
+Open http://localhost:8080. Run the tests with `.venv/bin/python -m pytest`.
+
+## Configuration
+
+Settings are read from environment variables, or from `.env` when running locally. See `.env.example`.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `LEAGUE_ID` | `1045987` | The classic league to show. **League IDs change every season.** Copy the new one from the league's URL. |
+| `CACHE_TTL_SECONDS` | `900` | How long fetched data is reused before a page view fetches it again. |
+| `REFRESH_COOLDOWN_SECONDS` | `60` | Minimum gap between presses of the Refresh button. |
+| `RETRY_AFTER_ERROR_SECONDS` | `60` | How long to wait before retrying the FPL API after a failure. |
+| `FORM_WINDOW` | `5` | Number of finished gameweeks the form table and projection use. |
+| `TIMEZONE` | `Europe/London` | Timezone for the "Updated" time. |
+
+## How it works
+
+- `app/services/fpl_api.py` fetches the league standings, the season's gameweeks and each manager's history. That's 2 requests plus one per manager, made concurrently. The result is cached in memory. If the FPL API is down (it's often offline while gameweeks update), the site keeps serving the last data it fetched and shows a warning.
+- `app/services/stats.py` turns that data into the tables and the chart data. It's pure pandas with no network access, so it's covered by offline tests in `tests/`.
+- `app/main.py` holds the routes. `app/templates/` and `app/static/` hold the pages, the styling and the season tracker chart, which is plain JavaScript with no chart library.
+
+## Deploy (Cloud Run)
+
+The `Dockerfile` serves the app on `$PORT`, as Cloud Run expects. From this folder, logged in to gcloud with the right account and project:
+
+```sh
+gcloud run deploy fpl-website --source . --region europe-west2 \
+  --allow-unauthenticated
+```

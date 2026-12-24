@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block title %}Data unavailable · {{ site_name }}{% endblock %}
+
+{% block content %}
+<section class="card error-card">
+  <h1 class="card-title">League data isn't available right now</h1>
+  <p>{{ message }}</p>
+  <p class="muted">This usually clears up within a few minutes. The FPL API is often offline while gameweeks are being updated.</p>
+  <a class="btn" href="{{ path }}">Try again</a>
+</section>
+{% endblock %}

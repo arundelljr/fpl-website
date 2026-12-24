@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block title %}Season Tracker · {{ site_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Season Tracker</h1>
+  <p class="page-subtitle">League position after each gameweek. Pick up to three managers to follow, or hover a line.</p>
+</div>
+
+{% if history.gameweeks %}
+<section class="card">
+  <div class="chip-row" role="group" aria-label="Highlight managers">
+    {% for m in history.managers %}
+    <button type="button" class="manager-chip" data-entry="{{ m.entry }}" aria-pressed="false">
+      <span class="swatch" aria-hidden="true"></span>{{ m.name }}
+    </button>
+    {% endfor %}
+  </div>
+
+  <div id="rank-chart" class="rank-chart" aria-label="Line chart of league position by gameweek" role="img"></div>
+  <noscript><p class="empty">The chart needs JavaScript. The table below has the same data.</p></noscript>
+
+  <details class="table-view">
+    <summary>Show as table</summary>
+    <div class="table-wrapper">
+      <table class="table">
+        <thead>
+          <tr>
+            <th scope="col">Manager</th>
+            {% for gw in history.gameweeks %}<th scope="col" class="num">GW{{ gw }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in history.managers %}
+          <tr>
+            <th scope="row">{{ m.name }}</th>
+            {% for rank in m.ranks %}<td class="num">{{ rank if rank is not none else "–" }}</td>{% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+{% else %}
+<section class="card"><p class="empty">No gameweeks played yet.</p></section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if history.gameweeks %}
+<script id="rank-data" type="application/json">{{ history | tojson }}</script>
+<script src="{{ url_for('static', path='js/rank_chart.js') }}" defer></script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}{{ site_name }}{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚽</text></svg>">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+</head>
+<body>
+
+<nav class="navbar">
+  <a class="navbar-brand" href="/">⚽ {{ site_name }}</a>
+  <ul class="navbar-nav">
+    <li><a class="nav-link {% if active == 'league_tables' %}active{% endif %}" href="/league_tables">League Tables</a></li>
+    <li><a class="nav-link {% if active == 'scoring_info' %}active{% endif %}" href="/scoring_info">Scoring Info</a></li>
+    <li><a class="nav-link {% if active == 'season_tracker' %}active{% endif %}" href="/season_tracker">Season Tracker</a></li>
+  </ul>
+</nav>
+
+{% if status %}
+<div class="status-bar">
+  <div class="status-text">
+    <span class="status-gw">{{ status.gameweek }}</span>
+    <span class="status-sep">·</span>
+    <span>Updated {{ status.updated }}</span>
+  </div>
+  <form method="post" action="/refresh?next={{ path | urlencode }}">
+    <button class="btn" type="submit">Refresh</button>
+  </form>
+</div>
+{% endif %}
+
+<main class="container">
+  {% if status and status.error %}
+  <div class="alert alert-warn" role="status">{{ status.error }} Showing data from {{ status.updated }}.</div>
+  {% endif %}
+  {% if flash %}
+  <div class="alert alert-{{ flash[0] }}" role="status">{{ flash[1] }}</div>
+  {% endif %}
+
+  {% block content %}{% endblock %}
+</main>
+
+{% block scripts %}{% endblock %}
+</body>
+</html>
