@@ -92,6 +92,6 @@
 
 {% block scripts %}
 {% if roast_state == "pending" %}
-<script src="{{ url_for('static', path='js/roast.js') }}" defer></script>
+<script src="{{ url_for('static', path='js/roast.js').path }}" defer></script>
 {% endif %}
 {% endblock %}

@@ -52,6 +52,6 @@
 {% block scripts %}
 {% if history.gameweeks %}
 <script id="rank-data" type="application/json">{{ history | tojson }}</script>
-<script src="{{ url_for('static', path='js/rank_chart.js') }}" defer></script>
+<script src="{{ url_for('static', path='js/rank_chart.js').path }}" defer></script>
 {% endif %}
 {% endblock %}

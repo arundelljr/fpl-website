@@ -177,7 +177,7 @@ class SnapshotCache:
         try:
             snapshot = await fetch_snapshot(self.league_id, transport=self.transport)
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
-            log.warning("FPL fetch failed: %r", exc)
+            log.warning("FPL fetch failed: %r%s", exc, _response_details(exc))
             self.last_error = _describe(exc)
             self._next_attempt_at = self.clock() + self.retry_after_error
             if self.snapshot is None:
@@ -187,6 +187,17 @@ class SnapshotCache:
         self.last_error = None
         self._fetched_at = self.clock()
         return snapshot
+
+
+def _response_details(exc: Exception) -> str:
+    """Who answered a failed request, and what they said: shows in the logs
+    whether a refusal came from FPL itself or a firewall in front of it."""
+    if not isinstance(exc, httpx.HTTPStatusError):
+        return ""
+    r = exc.response
+    headers = {k: v for k, v in r.headers.items() if k.lower() in ("server", "content-type", "cf-ray", "x-cache", "via")}
+    body = " ".join(r.text[:300].split())
+    return f" headers={headers} body={body!r}"
 
 
 def _describe(exc: Exception) -> str:
