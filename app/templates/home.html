@@ -1,10 +1,78 @@
 {% extends "base.html" %}
+{% from "_macros.html" import avatar %}
+
+{% macro manager_card(kind, label, managers, summary) %}
+<section class="card gw-card gw-card-{{ kind }}">
+  <p class="gw-card-label">{{ label }}{% if summary.live %} <span class="badge">so far</span>{% endif %}</p>
+  {% for m in managers %}
+  <div class="gw-manager">
+    {{ avatar(m) }}
+    <div class="gw-manager-text">
+      <p class="gw-manager-name">{{ m.name }}</p>
+      <p class="gw-manager-team">{{ m.team }}</p>
+    </div>
+    <div class="gw-score">
+      <span class="gw-score-value">{{ m.net }}</span>
+      <span class="gw-score-unit">pts</span>
+    </div>
+  </div>
+  <ul class="gw-facts">
+    {% set diff = m.net - summary.average %}
+    <li>{{ "+" if diff > 0 else "" }}{{ diff }} vs league average</li>
+    {% if m.hits %}<li>{{ m.points }} scored, −{{ m.hits }} transfer hit</li>{% endif %}
+    {% if m.chip %}<li>{{ m.chip }} played</li>{% endif %}
+    {% if m.rank %}
+    <li>
+      {{ m.rank | ordinal }} in the league
+      {%- if m.movement %} ({{ "up" if m.movement > 0 else "down" }} {{ m.movement | abs }}){% endif %}
+    </li>
+    {% endif %}
+    {% if kind == "worst" and m.bench %}<li>{{ m.bench }} pts left on the bench</li>{% endif %}
+  </ul>
+  {% endfor %}
+  {{ caller() if caller else "" }}
+</section>
+{% endmacro %}
 
 {% block content %}
 <div class="page-header">
   <h1 class="page-title">Welcome to <span class="accent">{{ site_name }}</span></h1>
   <p class="page-subtitle">{{ stats.managers | length }} managers · {{ status.gameweek }}</p>
 </div>
+
+{% if summary %}
+<div class="gw-toolbar">
+  <form method="get" action="/" class="gw-select-form">
+    <label for="gw-select">Gameweek summary</label>
+    <select id="gw-select" name="gw" onchange="this.form.submit()">
+      {% for option in gw_options %}
+      <option value="{{ option.gw }}" {% if option.gw == summary.gw %}selected{% endif %}>{{ option.label }}</option>
+      {% endfor %}
+    </select>
+    <noscript><button class="btn" type="submit">Show</button></noscript>
+  </form>
+  <p class="gw-average">League average <strong>{{ summary.average }}</strong> pts</p>
+</div>
+
+<div class="gw-grid">
+  {{ manager_card("best", "Best score", summary.best, summary) }}
+
+  {% call manager_card("worst", "Worst score", summary.worst, summary) %}
+  <div class="roast" data-state="{{ roast_state }}" {% if roast_state == "pending" %}data-roast-url="/roast/{{ summary.gw }}"{% endif %}>
+    <p class="roast-title">🔥 Roast Me</p>
+    {% if roast_state == "ready" %}
+      <p class="roast-text">{{ roast.text }}</p>
+    {% elif roast_state == "pending" %}
+      <p class="roast-text roast-loading" aria-live="polite">Cooking up a roast…</p>
+    {% elif roast_state == "waiting" %}
+      <p class="roast-text muted">The roast lands once this gameweek's final scores, bonus points included, are confirmed.</p>
+    {% else %}
+      <p class="roast-text muted">Roasts aren't switched on yet.</p>
+    {% endif %}
+  </div>
+  {% endcall %}
+</div>
+{% endif %}
 
 <div class="link-grid">
   <a class="link-card" href="/league_tables">
@@ -20,4 +88,10 @@
     <span class="link-card-text">How everyone's league position has moved, week by week.</span>
   </a>
 </div>
+{% endblock %}
+
+{% block scripts %}
+{% if roast_state == "pending" %}
+<script src="{{ url_for('static', path='js/roast.js') }}" defer></script>
+{% endif %}
 {% endblock %}

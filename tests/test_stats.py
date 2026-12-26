@@ -109,3 +109,48 @@ def test_pre_season(league_data):
                   s.bench_peak_table(), s.top_score_per_gw_table()):
         assert table.rows == []
     assert s.rank_history() == {"gameweeks": [], "managers": []}
+
+
+def test_gameweek_selector_defaults_to_current(league_data):
+    s = stats(league_data)
+    assert s.default_gw() == 5
+    assert [o["label"] for o in s.gameweek_options()] == [
+        "Gameweek 5 (live)", "Gameweek 4", "Gameweek 3", "Gameweek 2", "Gameweek 1",
+    ]
+
+
+def test_gameweek_summary_ranks_by_points_after_hits(league_data):
+    summary = stats(league_data).gameweek_summary(2)
+    assert (summary["live"], summary["final"], summary["average"]) == (False, True, 59)  # (46 + 50 + 80) / 3
+    assert [m["name"] for m in summary["best"]] == ["Cara"]
+    [alice] = summary["worst"]
+    assert {k: alice[k] for k in ("name", "net", "points", "hits", "bench", "total", "chip", "rank", "rank_before", "movement", "initials")} == {
+        "name": "Alice", "net": 46, "points": 50, "hits": 4, "bench": 10, "total": 110,
+        "chip": "Wildcard", "rank": 2, "rank_before": 2, "movement": 0, "initials": "A",
+    }
+    cara = summary["best"][0]
+    assert (cara["rank"], cara["rank_before"], cara["movement"]) == (3, None, None)  # joined in GW2
+
+
+def test_gameweek_summary_lists_ties_and_live_state(league_data):
+    s = stats(league_data)
+    gw3 = s.gameweek_summary(3)
+    assert [m["name"] for m in gw3["best"]] == ["Alice", "Cara"]
+    assert [m["chip"] for m in gw3["worst"]] == ["Bench Boost"]
+    gw5 = s.gameweek_summary(5)
+    assert (gw5["live"], gw5["final"]) == (True, False)
+    assert s.gameweek_summary(6) is None
+
+
+def test_league_context_for_the_roast(league_data):
+    s = stats(league_data)
+    cara = s.league_context(4, 3)  # GW4 totals: Alice 220, Ben 220, Cara 200
+    assert [(r["pos"], r["name"], r["total"]) for r in cara["table"]] == [(1, "Alice", 220), (1, "Ben", 220), (3, "Cara", 200)]
+    assert (cara["pos"], cara["league_size"], cara["gap_to_leader"]) == (3, 3, 20)
+    assert cara["above"] == {"name": "Ben", "pos": 1, "gap": 20} and cara["below"] is None
+    assert cara["positions"] == [3, 3, 3]  # joined in GW2
+    assert (cara["best_position"], cara["worst_position"]) == (3, 3)
+    # Lowest score of the week: GW1 Alice, GW2 Alice, GW3 Ben, GW4 Alice
+    assert cara["lowest_scores"] == 0
+    assert s.league_context(4, 1)["lowest_scores"] == 3
+    assert s.league_context(4, 1)["above"] is None  # joint top, listed first

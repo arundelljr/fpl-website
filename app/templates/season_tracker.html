@@ -19,12 +19,13 @@
   </div>
 
   <div id="rank-chart" class="rank-chart" aria-label="Line chart of league position by gameweek" role="img"></div>
-  <noscript><p class="empty">The chart needs JavaScript. The table below has the same data.</p></noscript>
+  <noscript><p class="empty">The chart needs JavaScript.</p></noscript>
 
-  <details class="table-view">
-    <summary>Show as table</summary>
+  {# Not shown on screen: the chart's data for screen readers #}
+  <div class="visually-hidden">
     <div class="table-wrapper">
       <table class="table">
+        <caption>League position after each gameweek</caption>
         <thead>
           <tr>
             <th scope="col">Manager</th>
@@ -41,7 +42,7 @@
         </tbody>
       </table>
     </div>
-  </details>
+  </div>
 </section>
 {% else %}
 <section class="card"><p class="empty">No gameweeks played yet.</p></section>

@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 import httpx
@@ -37,6 +37,7 @@ class Snapshot:
     events: list[dict]
     histories: dict[int, dict]
     fetched_at: datetime
+    players: dict[int, dict] = field(default_factory=dict)  # id -> name, team, position
 
 
 async def _get_json(client: httpx.AsyncClient, path: str) -> dict:
@@ -55,14 +56,27 @@ async def _fetch_standings(client: httpx.AsyncClient, league_id: int) -> tuple[s
     return data["league"]["name"], results
 
 
-async def fetch_snapshot(league_id: int, transport: httpx.AsyncBaseTransport | None = None) -> Snapshot:
-    async with httpx.AsyncClient(
+def _client(transport: httpx.AsyncBaseTransport | None) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
         timeout=15,
         headers={"User-Agent": USER_AGENT},
         limits=httpx.Limits(max_connections=6),
         follow_redirects=True,
         transport=transport,
-    ) as client:
+    )
+
+
+def _players(bootstrap: dict) -> dict[int, dict]:
+    teams = {t["id"]: t["short_name"] for t in bootstrap.get("teams", [])}
+    positions = {t["id"]: t["singular_name_short"] for t in bootstrap.get("element_types", [])}
+    return {
+        p["id"]: {"name": p["web_name"], "team": teams.get(p["team"], "?"), "pos": positions.get(p["element_type"], "?")}
+        for p in bootstrap.get("elements", [])
+    }
+
+
+async def fetch_snapshot(league_id: int, transport: httpx.AsyncBaseTransport | None = None) -> Snapshot:
+    async with _client(transport) as client:
         bootstrap_task = asyncio.create_task(_get_json(client, "/bootstrap-static/"))
         try:
             league_name, standings = await _fetch_standings(client, league_id)
@@ -80,7 +94,28 @@ async def fetch_snapshot(league_id: int, transport: httpx.AsyncBaseTransport | N
         events=bootstrap["events"],
         histories={row["entry"]: history for row, history in zip(standings, histories)},
         fetched_at=datetime.now(timezone.utc),
+        players=_players(bootstrap),
     )
+
+
+async def fetch_gameweek_detail(
+    entries: list[int], gw: int, transport: httpx.AsyncBaseTransport | None = None
+) -> dict:
+    """What some managers picked in one gameweek, and how every player scored.
+
+    Returns {"live": {player id: stats}, "picks": {entry: picks}, "transfers": {entry: [transfers that gameweek]}}.
+    """
+    async with _client(transport) as client:
+        live, picks, transfers = await asyncio.gather(
+            _get_json(client, f"/event/{gw}/live/"),
+            asyncio.gather(*(_get_json(client, f"/entry/{e}/event/{gw}/picks/") for e in entries)),
+            asyncio.gather(*(_get_json(client, f"/entry/{e}/transfers/") for e in entries)),
+        )
+    return {
+        "live": {el["id"]: el["stats"] for el in live["elements"]},
+        "picks": dict(zip(entries, picks)),
+        "transfers": {e: [t for t in ts if t["event"] == gw] for e, ts in zip(entries, transfers)},
+    }
 
 
 class SnapshotCache:

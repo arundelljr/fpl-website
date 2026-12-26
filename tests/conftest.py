@@ -81,6 +81,47 @@ def league_data():
     }
 
 
+BOOTSTRAP = {
+    "events": make_events(),
+    "teams": [{"id": 1, "short_name": "ARS"}, {"id": 2, "short_name": "MCI"}],
+    "element_types": [{"id": 1, "singular_name_short": "GKP"}, {"id": 4, "singular_name_short": "FWD"}],
+    "elements": [
+        {"id": 10, "web_name": "Raya", "team": 1, "element_type": 1},
+        {"id": 20, "web_name": "Haaland", "team": 2, "element_type": 4},
+        {"id": 30, "web_name": "Havertz", "team": 1, "element_type": 4},
+        {"id": 40, "web_name": "Doku", "team": 2, "element_type": 4},
+        {"id": 50, "web_name": "Gabriel", "team": 1, "element_type": 1},
+    ],
+}
+
+# Everyone's GW2 and GW4 picks look the same; the roast tests only read Alice's.
+PICKS = {
+    "active_chip": None,
+    "automatic_subs": [{"element_in": 50, "element_out": 30}],
+    "picks": [
+        {"element": 10, "position": 1, "multiplier": 1, "is_captain": False, "is_vice_captain": False},
+        {"element": 20, "position": 2, "multiplier": 2, "is_captain": True, "is_vice_captain": False},
+        {"element": 30, "position": 3, "multiplier": 1, "is_captain": False, "is_vice_captain": True},
+        {"element": 50, "position": 12, "multiplier": 0, "is_captain": False, "is_vice_captain": False},
+    ],
+}
+
+LIVE = {
+    "elements": [
+        {"id": 10, "stats": {"total_points": 6, "minutes": 90}},
+        {"id": 20, "stats": {"total_points": 2, "minutes": 90}},
+        {"id": 30, "stats": {"total_points": 0, "minutes": 0}},
+        {"id": 40, "stats": {"total_points": 15, "minutes": 90}},
+        {"id": 50, "stats": {"total_points": 1, "minutes": 90}},
+    ]
+}
+
+TRANSFERS = [
+    {"event": 2, "element_out": 40, "element_in": 30},
+    {"event": 1, "element_out": 20, "element_in": 40},
+]
+
+
 def fpl_transport(league_id=99, fail=False, calls=None):
     """A mock FPL API. `calls` (a list) records each requested path."""
 
@@ -91,7 +132,7 @@ def fpl_transport(league_id=99, fail=False, calls=None):
         if fail:
             return httpx.Response(503, text="The game is being updated.")
         if path == "/bootstrap-static/":
-            return httpx.Response(200, json={"events": make_events()})
+            return httpx.Response(200, json=BOOTSTRAP)
         if path == f"/leagues-classic/{league_id}/standings/":
             return httpx.Response(
                 200,
@@ -99,6 +140,12 @@ def fpl_transport(league_id=99, fail=False, calls=None):
             )
         if path.startswith("/entry/") and path.endswith("/history/"):
             return httpx.Response(200, json=HISTORIES[int(path.split("/")[2])])
+        if path.startswith("/entry/") and path.endswith("/picks/"):
+            return httpx.Response(200, json=PICKS)
+        if path.startswith("/entry/") and path.endswith("/transfers/"):
+            return httpx.Response(200, json=TRANSFERS)
+        if path.startswith("/event/") and path.endswith("/live/"):
+            return httpx.Response(200, json=LIVE)
         return httpx.Response(404)
 
     return httpx.MockTransport(handler)

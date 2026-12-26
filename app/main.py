@@ -2,22 +2,26 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.config import settings
 from app.services import fpl_api
 from app.services.fpl_api import FPLDataUnavailable, Snapshot
+from app.services.roast import Roaster, build_prompt, claude_writer
 from app.services.stats import LeagueStats
+from app.services.storage import LocalStore, make_store
 
 logging.basicConfig(level=logging.INFO)
+log = logging.getLogger(__name__)
 
 APP_DIR = Path(__file__).parent
 TZ = ZoneInfo(settings.TIMEZONE)
@@ -26,12 +30,37 @@ app = FastAPI(title="FPL League", docs_url=None, redoc_url=None, openapi_url=Non
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=APP_DIR / "templates")
 
+
+def _ordinal(n: int) -> str:
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
+templates.env.filters["ordinal"] = _ordinal
+
 PAGES = {
     "/": "home",
     "/league_tables": "league_tables",
     "/scoring_info": "scoring_info",
     "/season_tracker": "season_tracker",
 }
+
+def _make_roaster() -> Roaster:
+    try:
+        store = make_store(settings.ROAST_BUCKET, settings.ROAST_DIR)
+    except Exception:
+        log.exception("Couldn't open the roast bucket; saving roasts locally instead")
+        store = LocalStore(settings.ROAST_DIR)
+    writer = None
+    if settings.ROASTS_ENABLED:
+        try:
+            writer = claude_writer(settings.ROAST_MODEL)
+        except Exception:
+            log.exception("Couldn't set up the Anthropic client; roasts are off")
+    return Roaster(store=store, writer=writer, model=settings.ROAST_MODEL)
+
+
+roaster = _make_roaster()
 
 REFRESH_MESSAGES = {
     "done": ("ok", "Data refreshed from FPL."),
@@ -79,20 +108,74 @@ async def _render(request: Request, template: str, page_context) -> HTMLResponse
         )
     stats = build_stats(snapshot)
     flash = REFRESH_MESSAGES.get(request.query_params.get("refresh", ""))
+    page = page_context(stats)
+    if inspect.isawaitable(page):
+        page = await page
     context = {
         "active": PAGES[request.url.path],
         "site_name": stats.league_name,
         "status": _status(stats, snapshot),
         "flash": flash,
         "path": request.url.path,
-        **page_context(stats),
+        **page,
     }
     return templates.TemplateResponse(request, template, context)
 
 
+def _roast_state(summary: dict, saved: dict | None) -> str:
+    if saved:
+        return "ready"
+    if not summary["final"]:
+        return "waiting"  # scores can still change until bonus points are confirmed
+    return "pending" if roaster.enabled else "disabled"
+
+
 @app.get("/", response_class=HTMLResponse)
-async def home(request: Request):
-    return await _render(request, "home.html", lambda stats: {"stats": stats})
+async def home(request: Request, gw: str | None = None):
+    requested = int(gw) if gw and gw.isdigit() else None
+
+    async def context(stats: LeagueStats) -> dict:
+        selected = requested if requested in stats.played_gws else stats.default_gw()
+        summary = stats.gameweek_summary(selected) if selected else None
+        saved = await roaster.saved(fpl_api.cache.league_id, selected) if summary else None
+        return {
+            "stats": stats,
+            "summary": summary,
+            "gw_options": stats.gameweek_options(),
+            "roast": saved,
+            "roast_state": _roast_state(summary, saved) if summary else None,
+        }
+
+    return await _render(request, "home.html", context)
+
+
+@app.get("/roast/{gw}")
+async def roast(gw: int):
+    """The roast for a finished gameweek, written on first request. Fetched by the home page."""
+    try:
+        snapshot = await fpl_api.cache.get()
+    except FPLDataUnavailable:
+        return JSONResponse({"status": "unavailable"}, status_code=503)
+    stats = build_stats(snapshot)
+    summary = stats.gameweek_summary(gw)
+    if summary is None:
+        return JSONResponse({"status": "unknown_gameweek"}, status_code=404)
+    if not summary["final"]:
+        return JSONResponse({"status": "waiting"})
+
+    async def make_prompt() -> tuple[str, list[str]]:
+        worst = summary["worst"]
+        detail = await fpl_api.fetch_gameweek_detail(
+            [m["entry"] for m in worst], gw, transport=fpl_api.cache.transport
+        )
+        league = {m["entry"]: stats.league_context(gw, m["entry"]) for m in worst}
+        prompt = build_prompt(snapshot.league_name, summary, detail, snapshot.players, league)
+        return prompt, [m["name"] for m in worst]
+
+    result = await roaster.get_or_write(snapshot.league_id, gw, make_prompt)
+    if result:
+        return JSONResponse({"status": "ready", "text": result["text"]})
+    return JSONResponse({"status": "disabled" if not roaster.enabled else "unavailable"})
 
 
 @app.get("/league_tables", response_class=HTMLResponse)

@@ -96,6 +96,19 @@ class LeagueStats:
         self.current_gw_finished: bool = bool(current and current.get("finished"))
         self.season_length: int = len(self.events) or 38
         self.finished_gws: list[int] = sorted(e["id"] for e in self.events if e.get("finished"))
+        # Finished and with bonus points confirmed: scores won't change any more
+        self.final_gws: set[int] = {e["id"] for e in self.events if e.get("finished") and e.get("data_checked")}
+
+        self._chips = {
+            (entry, chip["event"]): chip["name"]
+            for entry, history in self.histories.items()
+            for chip in history.get("chips", [])
+        }
+        if self.gameweeks.empty:
+            self._totals = self._ranks = pd.DataFrame()
+        else:
+            self._totals = self.gameweeks.pivot(index="gw", columns="entry", values="total").sort_index()
+            self._ranks = self._totals.rank(axis=1, method="min", ascending=False)
 
     # ── helpers ──────────────────────────────────────────────────────────────
 
@@ -275,9 +288,8 @@ class LeagueStats:
         """
         if self.gameweeks.empty:
             return {"gameweeks": [], "managers": []}
-        totals = self.gameweeks.pivot(index="gw", columns="entry", values="total").sort_index()
+        totals, ranks = self._totals, self._ranks
         points = self.gameweeks.pivot(index="gw", columns="entry", values="points").sort_index()
-        ranks = totals.rank(axis=1, method="min", ascending=False)
 
         def as_list(frame: pd.DataFrame, entry: int) -> list[int | None]:
             if entry not in frame.columns:
@@ -298,6 +310,120 @@ class LeagueStats:
                 for m in self.managers
             ],
         }
+
+    # ── home page gameweek summary ───────────────────────────────────────────
+
+    @property
+    def played_gws(self) -> list[int]:
+        return sorted(int(gw) for gw in self.gameweeks["gw"].unique())
+
+    def default_gw(self) -> int | None:
+        """The current gameweek if it has scores yet, otherwise the latest that does."""
+        played = self.played_gws
+        if not played:
+            return None
+        return self.current_gw if self.current_gw in played else played[-1]
+
+    def gameweek_options(self) -> list[dict]:
+        """Gameweeks for the home page selector, newest first."""
+        return [
+            {"gw": gw, "label": f"Gameweek {gw}" + (" (live)" if self.is_live(gw) else "")}
+            for gw in reversed(self.played_gws)
+        ]
+
+    def is_live(self, gw: int) -> bool:
+        return gw == self.current_gw and not self.current_gw_finished
+
+    def _rank_at(self, entry: int, gw: int) -> int | None:
+        if gw not in self._ranks.index or entry not in self._ranks.columns:
+            return None
+        value = self._ranks.at[gw, entry]
+        return None if pd.isna(value) else int(value)
+
+    def gameweek_summary(self, gw: int) -> dict | None:
+        """Best and worst scores of one gameweek, by points after transfer hits.
+
+        Tied managers are all listed.
+        """
+        df = self.gameweeks[self.gameweeks["gw"] == gw]
+        if df.empty:
+            return None
+        df = df.assign(net=df["points"] - df["hits"])
+
+        def card(row) -> dict:
+            entry = int(row.entry)
+            manager = self._by_entry[entry]
+            rank, rank_before = self._rank_at(entry, gw), self._rank_at(entry, gw - 1)
+            return {
+                "entry": entry,
+                "name": manager.name,
+                "first_name": manager.name.split()[0] if manager.name.strip() else manager.name,
+                "team": manager.team,
+                "net": int(row.net),
+                "points": int(row.points),
+                "hits": int(row.hits),
+                "bench": int(row.bench),
+                "total": int(row.total),
+                "chip": CHIP_LABELS.get(self._chips.get((entry, gw)), self._chips.get((entry, gw))),
+                "rank": rank,
+                "rank_before": rank_before,
+                "movement": None if rank is None or rank_before is None else rank_before - rank,
+                "initials": _initials(manager.name),
+            }
+
+        average = float(df["net"].mean())
+        return {
+            "gw": gw,
+            "live": self.is_live(gw),
+            "final": gw in self.final_gws,
+            "average": round(average),
+            "managers_played": len(df),
+            "league_size": len(self.managers),
+            "best": [card(r) for r in df[df["net"] == df["net"].max()].itertuples()],
+            "worst": [card(r) for r in df[df["net"] == df["net"].min()].itertuples()],
+        }
+
+    def league_context(self, gw: int, entry: int) -> dict:
+        """Where a manager stood in the league after a gameweek, for the roast."""
+        totals = self._totals.loc[gw].dropna().sort_values(ascending=False)
+        ranks = self._ranks.loc[gw]
+        table = [
+            {"entry": int(e), "pos": int(ranks[e]), "name": self._by_entry[int(e)].name, "total": int(t)}
+            for e, t in totals.items()
+        ]
+        index = next(i for i, row in enumerate(table) if row["entry"] == entry)
+        me = table[index]
+
+        def neighbour(i: int) -> dict | None:
+            if not 0 <= i < len(table):
+                return None
+            row = table[i]
+            return {"name": row["name"], "pos": row["pos"], "gap": abs(row["total"] - me["total"])}
+
+        positions = [int(r) for r in self._ranks.loc[:gw, entry].dropna()] if entry in self._ranks.columns else []
+        net = self.gameweeks.assign(net=self.gameweeks["points"] - self.gameweeks["hits"])
+        net = net[net["gw"] <= gw]
+        lowest = net[net["net"] == net.groupby("gw")["net"].transform("min")]
+
+        return {
+            "table": table,
+            "pos": me["pos"],
+            "league_size": len(table),
+            "gap_to_leader": table[0]["total"] - me["total"],
+            "above": neighbour(index - 1),
+            "below": neighbour(index + 1),
+            "positions": positions,
+            "best_position": min(positions) if positions else None,
+            "worst_position": max(positions) if positions else None,
+            "lowest_scores": int((lowest["entry"] == entry).sum()),
+        }
+
+
+def _initials(name: str) -> str:
+    parts = [p for p in name.split() if p]
+    if not parts:
+        return "?"
+    return (parts[0][0] + (parts[-1][0] if len(parts) > 1 else "")).upper()
 
 
 def _gw_range(gws: list[int]) -> str:

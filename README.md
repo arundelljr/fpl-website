@@ -2,6 +2,7 @@
 
 A website for a Fantasy Premier League classic league. It shows:
 
+- **Home**: the best and worst score of any gameweek (the current one by default), with a "Roast Me" section where Claude roasts the week's worst manager.
 - **League Tables**: the standings, form over the last five finished gameweeks, and a projected final table if that form continues.
 - **Scoring Info**: each manager's best gameweek, points left on the bench, chip scores and the top scorer of every gameweek.
 - **Season Tracker**: an interactive chart of everyone's league position, week by week.
@@ -31,12 +32,19 @@ Settings are read from environment variables, or from `.env` when running locall
 | `RETRY_AFTER_ERROR_SECONDS` | `60` | How long to wait before retrying the FPL API after a failure. |
 | `FORM_WINDOW` | `5` | Number of finished gameweeks the form table and projection use. |
 | `TIMEZONE` | `Europe/London` | Timezone for the "Updated" time. |
+| `ANTHROPIC_API_KEY` | none | Turns on roasts. Use a personal Anthropic Console account. |
+| `ROAST_MODEL` | `claude-opus-5-6` | Claude model that writes the roasts. |
+| `ROAST_BUCKET` | none | Cloud Storage bucket where roasts are saved. Without it, roasts go to `.data/`, which Cloud Run wipes on restart. |
 
 ## How it works
 
 - `app/services/fpl_api.py` fetches the league standings, the season's gameweeks and each manager's history. That's 2 requests plus one per manager, made concurrently. The result is cached in memory. If the FPL API is down (it's often offline while gameweeks update), the site keeps serving the last data it fetched and shows a warning.
 - `app/services/stats.py` turns that data into the tables and the chart data. It's pure pandas with no network access, so it's covered by offline tests in `tests/`.
 - `app/main.py` holds the routes. `app/templates/` and `app/static/` hold the pages, the styling and the season tracker chart, which is plain JavaScript with no chart library.
+
+## Roast Me
+
+Once a gameweek's final scores are confirmed (bonus points included), the first visit to that gameweek asks Claude for a roast of the worst-scoring manager. The roast is saved and shown to everyone after that, so it costs one API call per gameweek, about 2–5 cents. The prompt includes the manager's picks, captain, bench, transfers and hits for the week. The instructions keep it to FPL decisions. Edit `SYSTEM_PROMPT` in `app/services/roast.py` to change the tone.
 
 ## Deploy (Cloud Run)
 

@@ -33,3 +33,8 @@
   {% endif %}
 </section>
 {% endmacro %}
+
+{# Initials for now; a manager's photo will replace them when added. #}
+{% macro avatar(m) %}
+<span class="avatar" aria-hidden="true">{{ m.initials }}</span>
+{% endmacro %}
