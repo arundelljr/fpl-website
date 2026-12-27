@@ -18,7 +18,7 @@ import httpx
 
 from app.config import settings
 
-BASE_URL = "https://fantasy.premierleague.com/api"
+BASE_URL = settings.FPL_API_URL
 USER_AGENT = "fpl-league-site/2.0"
 MAX_STANDINGS_PAGES = 10  # 50 managers a page
 
@@ -57,9 +57,12 @@ async def _fetch_standings(client: httpx.AsyncClient, league_id: int) -> tuple[s
 
 
 def _client(transport: httpx.AsyncBaseTransport | None) -> httpx.AsyncClient:
+    headers = {"User-Agent": USER_AGENT}
+    if settings.FPL_RELAY_SECRET:
+        headers["X-Relay-Secret"] = settings.FPL_RELAY_SECRET
     return httpx.AsyncClient(
         timeout=15,
-        headers={"User-Agent": USER_AGENT},
+        headers=headers,
         limits=httpx.Limits(max_connections=6),
         follow_redirects=True,
         transport=transport,

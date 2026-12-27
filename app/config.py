@@ -13,6 +13,13 @@ class Settings:
     # (.../leagues/<LEAGUE_ID>/standings/c).
     LEAGUE_ID: int = int(os.environ.get("LEAGUE_ID", "1045987"))
 
+    # Where FPL data is fetched from. FPL refuses requests from Cloud Run's
+    # shared addresses, so on Cloud Run point this at the Cloudflare Worker in
+    # relay/worker.js (https://<worker>.workers.dev/api) and set the same
+    # secret here and on the Worker.
+    FPL_API_URL: str = os.environ.get("FPL_API_URL", "https://fantasy.premierleague.com/api").rstrip("/")
+    FPL_RELAY_SECRET: str = os.environ.get("FPL_RELAY_SECRET", "")
+
     # How long fetched FPL data is reused before the next page view refetches it.
     CACHE_TTL_SECONDS: int = int(os.environ.get("CACHE_TTL_SECONDS", "900"))
 

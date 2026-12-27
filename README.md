@@ -27,6 +27,8 @@ Settings are read from environment variables, or from `.env` when running locall
 | Variable | Default | What it does |
 |---|---|---|
 | `LEAGUE_ID` | `1045987` | The classic league to show. **League IDs change every season.** Copy the new one from the league's URL. |
+| `FPL_API_URL` | `https://fantasy.premierleague.com/api` | Where FPL data is fetched from. On Cloud Run, the relay's address (see below). |
+| `FPL_RELAY_SECRET` | none | Sent to the relay with every request. Must match the Worker's `RELAY_SECRET`. |
 | `CACHE_TTL_SECONDS` | `900` | How long fetched data is reused before a page view fetches it again. |
 | `REFRESH_COOLDOWN_SECONDS` | `60` | Minimum gap between presses of the Refresh button. |
 | `RETRY_AFTER_ERROR_SECONDS` | `60` | How long to wait before retrying the FPL API after a failure. |
@@ -54,3 +56,13 @@ The `Dockerfile` serves the app on `$PORT`, as Cloud Run expects. From this fold
 gcloud run deploy fpl-website --source . --region europe-west2 \
   --allow-unauthenticated
 ```
+
+### The FPL relay
+
+FPL refuses requests from Cloud Run's shared outgoing addresses (it answers 403), but accepts requests from Cloudflare. So on Cloud Run the site fetches FPL data through a small Cloudflare Worker, `relay/worker.js`, on Cloudflare's free plan. It only passes on `GET /api/...` requests that carry the secret header.
+
+1. In Cloudflare, create a Worker, paste in `relay/worker.js` and deploy.
+2. In the Worker's Settings > Variables and Secrets, add a secret `RELAY_SECRET` with a long random value.
+3. On Cloud Run, set `FPL_API_URL` to `https://<worker address>/api` and `FPL_RELAY_SECRET` to the same value.
+
+Locally, leave both unset: the site calls FPL directly.

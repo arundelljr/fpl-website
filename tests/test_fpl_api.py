@@ -96,3 +96,24 @@ def test_manual_refresh_has_a_cooldown():
     cache.transport = fpl_transport(fail=True)
     clock.now += 61
     assert asyncio.run(cache.refresh()) == "failed"
+
+
+def test_relay_secret_is_sent_only_when_set(monkeypatch):
+    import httpx
+
+    from app.services import fpl_api
+
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers.get("x-relay-secret"))
+        return httpx.Response(200, json={})
+
+    async def call():
+        async with fpl_api._client(httpx.MockTransport(handler)) as client:
+            await client.get("https://relay.example/api/bootstrap-static/")
+
+    asyncio.run(call())
+    monkeypatch.setattr(fpl_api.settings, "FPL_RELAY_SECRET", "s3cret")
+    asyncio.run(call())
+    assert seen == [None, "s3cret"]
