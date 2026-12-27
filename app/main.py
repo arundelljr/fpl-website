@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -17,6 +18,7 @@ from app.config import settings
 from app.services import fpl_api
 from app.services.fpl_api import FPLDataUnavailable, Snapshot
 from app.services.roast import Roaster, build_prompt, claude_writer
+from app.services.squads import SquadCache
 from app.services.stats import LeagueStats
 from app.services.storage import LocalStore, make_store
 
@@ -61,6 +63,7 @@ def _make_roaster() -> Roaster:
 
 
 roaster = _make_roaster()
+squads = SquadCache(ttl=settings.CACHE_TTL_SECONDS)
 
 REFRESH_MESSAGES = {
     "done": ("ok", "Data refreshed from FPL."),
@@ -176,6 +179,32 @@ async def roast(gw: int):
     if result:
         return JSONResponse({"status": "ready", "text": result["text"]})
     return JSONResponse({"status": "disabled" if not roaster.enabled else "unavailable"})
+
+
+@app.get("/squad/{gw}/{entry}", response_class=HTMLResponse)
+async def squad(request: Request, gw: int, entry: int):
+    """A manager's squad for a gameweek: a fragment the home page loads when a card's squad is opened."""
+
+    def message(text: str, status_code: int) -> HTMLResponse:
+        return templates.TemplateResponse(request, "_squad.html", {"message": text}, status_code=status_code)
+
+    unavailable = "Couldn't get this squad from FPL just now. Close it and open it again to retry."
+    try:
+        snapshot = await fpl_api.cache.get()
+    except FPLDataUnavailable:
+        return message(unavailable, 503)
+    stats = build_stats(snapshot)
+    manager = stats.manager(entry)
+    if manager is None or not stats.played_in(entry, gw):
+        return message("No squad for this gameweek.", 404)
+    try:
+        squad = await squads.squad(
+            entry, gw, final=gw in stats.final_gws, players=snapshot.players, transport=fpl_api.cache.transport
+        )
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+        log.warning("Squad fetch failed: %r%s", exc, fpl_api._response_details(exc))
+        return message(unavailable, 503)
+    return templates.TemplateResponse(request, "_squad.html", {"squad": squad, "manager": manager, "gw": gw})
 
 
 @app.get("/league_tables", response_class=HTMLResponse)

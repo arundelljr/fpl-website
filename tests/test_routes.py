@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from app import main
 from app.services import fpl_api
 from app.services.fpl_api import SnapshotCache
+from app.services.squads import SquadCache
 from tests.conftest import fpl_transport
 
 
@@ -12,6 +13,7 @@ def client(monkeypatch):
     def use(transport):
         cache = SnapshotCache(league_id=99, ttl=900, refresh_cooldown=60, retry_after_error=60, transport=transport)
         monkeypatch.setattr(fpl_api, "cache", cache)
+        monkeypatch.setattr(main, "squads", SquadCache(ttl=900))
         main.build_stats.cache_clear()
         return TestClient(main.app)
 
@@ -129,3 +131,38 @@ def test_roasts_switched_off(site):
     c = site(writer=None)
     assert "Roasts aren't switched on yet." in c.get("/?gw=2").text
     assert c.get("/roast/2").json() == {"status": "disabled"}
+
+
+def test_cards_have_a_squad_toggle_per_manager(site):
+    text = site(FakeWriter()).get("/?gw=2").text
+    best, worst = text.split("gw-card-best", 1)[1].split("gw-card-worst", 1)
+    assert 'data-squad-url="/squad/2/3"' in best and "Cara's squad" in best
+    assert 'data-squad-url="/squad/2/1"' in worst and "Alice's squad" in worst
+    assert "js/squad.js" in text
+
+
+def test_squad_lists_the_team_with_points(client):
+    response = client(fpl_transport()).get("/squad/4/1")
+    assert response.status_code == 200
+    text = response.text
+    assert "Alice's squad, gameweek 4" in text
+    assert "Haaland" in text and ">C</abbr>" in text
+    assert "didn't play" in text and "auto-sub" in text
+    # Raya 6 + Haaland 2 x2 + Havertz 0; Gabriel on the bench doesn't count
+    assert '<th scope="row" colspan="3">Total</th><td class="num">10</td>' in text
+
+
+@pytest.mark.parametrize("path", ["/squad/4/999", "/squad/1/3", "/squad/99/1"])
+def test_no_squad_outside_the_league_or_its_gameweeks(client, path):
+    response = client(fpl_transport()).get(path)
+    assert response.status_code == 404
+    assert "No squad for this gameweek." in response.text
+
+
+def test_squad_says_so_when_fpl_fails(client):
+    c = client(fpl_transport())
+    c.get("/")  # the league data loads fine...
+    fpl_api.cache.transport = fpl_transport(fail=True)  # ...then FPL goes down
+    response = c.get("/squad/4/1")
+    assert response.status_code == 503
+    assert "get this squad from FPL just now" in response.text

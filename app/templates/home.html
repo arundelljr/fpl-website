@@ -29,6 +29,12 @@
     {% endif %}
     {% if kind == "worst" and m.bench %}<li>{{ m.bench }} pts left on the bench</li>{% endif %}
   </ul>
+  <details class="squad" data-squad-url="/squad/{{ summary.gw }}/{{ m.entry }}">
+    <summary>{{ m.first_name }}'s squad</summary>
+    <div class="squad-body">
+      <noscript><p class="squad-message muted">Turn on JavaScript to see the squad.</p></noscript>
+    </div>
+  </details>
   {% endfor %}
   {{ caller() if caller else "" }}
 </section>
@@ -72,25 +78,15 @@
   </div>
   {% endcall %}
 </div>
+{% else %}
+<p class="muted">No gameweek scores yet. Check back after the first deadline.</p>
 {% endif %}
-
-<div class="link-grid">
-  <a class="link-card" href="/league_tables">
-    <span class="link-card-title">League Tables</span>
-    <span class="link-card-text">Standings, recent form and a projected final table.</span>
-  </a>
-  <a class="link-card" href="/scoring_info">
-    <span class="link-card-title">Scoring Info</span>
-    <span class="link-card-text">Best gameweeks, points left on the bench and chip scores.</span>
-  </a>
-  <a class="link-card" href="/season_tracker">
-    <span class="link-card-title">Season Tracker</span>
-    <span class="link-card-text">How everyone's league position has moved, week by week.</span>
-  </a>
-</div>
 {% endblock %}
 
 {% block scripts %}
+{% if summary %}
+<script src="{{ url_for('static', path='js/squad.js').path }}" defer></script>
+{% endif %}
 {% if roast_state == "pending" %}
 <script src="{{ url_for('static', path='js/roast.js').path }}" defer></script>
 {% endif %}

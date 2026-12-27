@@ -1,0 +1,37 @@
+{#- A manager's squad for one gameweek. Loaded into a home page card by squad.js. -#}
+{% macro player_row(p) %}
+<tr class="{{ 'is-out' if not p.counts else '' }}">
+  <td class="squad-pos">{{ p.pos }}</td>
+  <td class="squad-player">
+    {{ p.name }}
+    {%- if p.armband %} <abbr class="squad-armband" title="{{ {'C': 'Captain', 'V': 'Vice-captain', 'TC': 'Triple Captain'}[p.armband] }}">{{ p.armband }}</abbr>{% endif %}
+    {%- if p.came_on %} <span class="squad-note">auto-sub</span>{% endif %}
+    {%- if p.went_off %} <span class="squad-note">didn't play</span>{% endif %}
+  </td>
+  <td class="squad-club">{{ p.club }}</td>
+  <td class="num">{{ p.counted if p.counts else p.points }}</td>
+</tr>
+{% endmacro %}
+
+{% if message %}
+<p class="squad-message muted">{{ message }}</p>
+{% else %}
+<table class="squad-table">
+  <caption class="visually-hidden">{{ manager.name }}'s squad, gameweek {{ gw }}</caption>
+  <thead class="visually-hidden">
+    <tr><th scope="col">Position</th><th scope="col">Player</th><th scope="col">Club</th><th scope="col">Points</th></tr>
+  </thead>
+  <tbody>
+    {% for p in squad.starters %}{{ player_row(p) }}{% endfor %}
+  </tbody>
+  <tbody>
+    <tr class="squad-group">
+      <th scope="rowgroup" colspan="4">Bench{% if squad.bench_boost %} <span class="squad-note">Bench Boost, so these count</span>{% endif %}</th>
+    </tr>
+    {% for p in squad.bench %}{{ player_row(p) }}{% endfor %}
+  </tbody>
+  <tfoot>
+    <tr><th scope="row" colspan="3">Total</th><td class="num">{{ squad.total }}</td></tr>
+  </tfoot>
+</table>
+{% endif %}

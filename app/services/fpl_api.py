@@ -121,6 +121,19 @@ async def fetch_gameweek_detail(
     }
 
 
+async def fetch_live_points(gw: int, transport: httpx.AsyncBaseTransport | None = None) -> dict[int, int]:
+    """Every player's points in one gameweek: {player id: points}."""
+    async with _client(transport) as client:
+        live = await _get_json(client, f"/event/{gw}/live/")
+    return {el["id"]: int(el["stats"]["total_points"]) for el in live["elements"]}
+
+
+async def fetch_picks(entry: int, gw: int, transport: httpx.AsyncBaseTransport | None = None) -> dict:
+    """One manager's 15 picks for a gameweek, after any automatic substitutions."""
+    async with _client(transport) as client:
+        return await _get_json(client, f"/entry/{entry}/event/{gw}/picks/")
+
+
 class SnapshotCache:
     """Holds the latest snapshot; refetches when it is older than the TTL.
 

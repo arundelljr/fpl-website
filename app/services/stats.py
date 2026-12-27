@@ -317,6 +317,14 @@ class LeagueStats:
     def played_gws(self) -> list[int]:
         return sorted(int(gw) for gw in self.gameweeks["gw"].unique())
 
+    def manager(self, entry: int) -> Manager | None:
+        return self._by_entry.get(entry)
+
+    def played_in(self, entry: int, gw: int) -> bool:
+        """Whether a manager in this league has a score for the gameweek."""
+        df = self.gameweeks
+        return bool(((df["entry"] == entry) & (df["gw"] == gw)).any())
+
     def default_gw(self) -> int | None:
         """The current gameweek if it has scores yet, otherwise the latest that does."""
         played = self.played_gws
