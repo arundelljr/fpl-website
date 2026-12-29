@@ -1,4 +1,5 @@
 from app.services.stats import LeagueStats
+from tests.conftest import _gw, make_events
 
 
 def stats(data, form_window=3):
@@ -59,14 +60,51 @@ def test_bench_tables(league_data):
     assert summary(s.bench_peak_table(), "manager", "value", "gw") == [("Ben", 12, 3), ("Alice", 10, 2), ("Cara", 4, 3)]
 
 
-def test_chip_table_counts_both_uses_of_a_chip(league_data):
-    rows = {row["manager"]: row for row in stats(league_data).chip_table().rows}
+def test_chip_table_scores_each_chip_week(league_data):
+    # The fixture's Alice plays two wildcards in one half, which FPL wouldn't
+    # allow; the table lists both rather than lose one.
+    rows = {row["manager"]: row for row in stats(league_data).chip_table(1).rows}
     alice = rows["Alice"]
     assert alice["wildcard"] == "46 (GW2), 40 (GW4)"  # GW2 is 50 minus a 4-point hit
     assert alice["3xc"] == "70 (GW3)"
     assert (alice["used"], alice["total"], alice["average"], alice["pos"]) == (3, 156, "52.0", 2)
     assert (rows["Ben"]["bboost"], rows["Ben"]["average"], rows["Ben"]["pos"]) == ("55 (GW3)", "55.0", 1)
     assert (rows["Cara"]["used"], rows["Cara"]["average"], rows["Cara"]["pos"], rows["Cara"]["freehit"]) == (0, "–", "–", "–")
+
+
+def test_chip_scores_are_split_at_gw20(league_data):
+    league_data["events"] = make_events(current=21, finished_through=21, count=38)
+    alice = league_data["histories"][1]
+    alice["current"] += [_gw(19, 61, 311), _gw(20, 30, 341), _gw(21, 66, 407, hits=4)]
+    alice["chips"] = [{"name": "wildcard", "event": 4}, {"name": "3xc", "event": 19}, {"name": "wildcard", "event": 21}]
+    s = stats(league_data)
+
+    first = {row["manager"]: row for row in s.chip_table(1).rows}
+    assert summary(s.chip_table(1), "manager", "wildcard", "3xc", "used") == [
+        ("Ben", "–", "–", 1),  # Ben's GW3 bench boost: 55
+        ("Alice", "40 (GW4)", "61 (GW19)", 2),
+        ("Cara", "–", "–", 0),
+    ]
+    assert first["Alice"]["average"] == "50.5"
+
+    second = s.chip_table(2)
+    assert summary(second, "pos", "manager", "wildcard", "used", "total") == [
+        (1, "Alice", "62 (GW21)", 1, 62),
+        ("–", "Ben", "–", 0, 0),
+        ("–", "Cara", "–", 0, 0),
+    ]
+    assert s.chip_tables().selected == "2"  # the current half by default
+    assert s.chip_tables(1).selected == "1"
+    assert [o.label for o in s.chip_tables().options] == ["First half · GW1–19", "Second half · GW20–38"]
+
+
+def test_second_half_chips_empty_before_gw20(league_data):
+    s = stats(league_data)  # current gameweek 5
+    assert s.chip_tables().selected == "1"
+    assert s.chip_tables(7).selected == "1"
+    second = s.chip_table(2)
+    assert second.rows == []
+    assert second.empty_message == "The second set of chips arrives in GW20."
 
 
 def test_top_score_per_gameweek_lists_ties_and_marks_live(league_data):

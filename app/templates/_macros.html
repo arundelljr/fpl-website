@@ -4,6 +4,38 @@
     <h2 class="card-title">{{ table.title }}</h2>
     {% if table.note %}<p class="card-note">{{ table.note }}</p>{% endif %}
   </header>
+  {{ table_body(table) }}
+</section>
+{% endmacro %}
+
+{# A card with a dropdown picking one of several tables. table_choice.js swaps
+   them in place; without JavaScript the Show button reloads with ?param=value. #}
+{% macro table_choice(choice) %}
+<section class="card" id="{{ choice.param }}">
+  <header class="card-header card-header-split">
+    <div>
+      <h2 class="card-title">{{ choice.title }}</h2>
+      {% if choice.note %}<p class="card-note">{{ choice.note }}</p>{% endif %}
+    </div>
+    <form method="get" action="#{{ choice.param }}" class="table-choice">
+      <label class="visually-hidden" for="{{ choice.param }}-select">{{ choice.label }}</label>
+      <select id="{{ choice.param }}-select" name="{{ choice.param }}" data-table-choice>
+        {% for option in choice.options %}
+        <option value="{{ option.value }}" {% if option.value == choice.selected %}selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+      </select>
+      <noscript><button class="btn" type="submit">Show</button></noscript>
+    </form>
+  </header>
+  {% for option in choice.options %}
+  <div data-choice="{{ option.value }}" {% if option.value != choice.selected %}hidden{% endif %}>
+    {{ table_body(option.table) }}
+  </div>
+  {% endfor %}
+</section>
+{% endmacro %}
+
+{% macro table_body(table) %}
   {% if table.rows %}
   <div class="table-wrapper">
     <table class="table">
@@ -31,7 +63,6 @@
   {% else %}
   <p class="empty">{{ table.empty_message }}</p>
   {% endif %}
-</section>
 {% endmacro %}
 
 {# Initials for now; a manager's photo will replace them when added. #}

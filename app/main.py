@@ -221,14 +221,15 @@ async def league_tables(request: Request):
 
 
 @app.get("/scoring_info", response_class=HTMLResponse)
-async def scoring_info(request: Request):
+async def scoring_info(request: Request, chips: str | None = None):
+    half = int(chips) if chips in ("1", "2") else None
     return await _render(
         request,
         "tables.html",
         lambda stats: {
             "title": "Scoring Info",
             "tables": [stats.highest_scores_table(), stats.bench_totals_table(), stats.bench_peak_table()],
-            "wide_tables": [stats.chip_table(), stats.top_score_per_gw_table()],
+            "wide_tables": [stats.chip_tables(half), stats.top_score_per_gw_table()],
         },
     )
 

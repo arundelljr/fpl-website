@@ -182,6 +182,18 @@ a { color: var(--accent); }
 
 .card-header { margin-bottom: 0.75rem; }
 
+.card-header-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+
+.card[id] { scroll-margin-top: 5rem; } /* clear the sticky navbar when linked to */
+
+.table-choice { display: flex; gap: 0.5rem; margin: 0; }
+
 .card-title {
   margin: 0;
   font-size: 1.05rem;
@@ -218,7 +230,8 @@ a { color: var(--accent); }
 
 .gw-select-form label { font-weight: 600; }
 
-.gw-select-form select {
+.gw-select-form select,
+.table-choice select {
   padding: 0.4rem 2rem 0.4rem 0.75rem;
   border: 1px solid var(--accent);
   border-radius: 6px;

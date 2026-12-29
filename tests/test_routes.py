@@ -166,3 +166,18 @@ def test_squad_says_so_when_fpl_fails(client):
     response = c.get("/squad/4/1")
     assert response.status_code == 503
     assert "get this squad from FPL just now" in response.text
+
+
+def test_chip_scores_have_a_half_season_dropdown(client):
+    c = client(fpl_transport())
+    text = c.get("/scoring_info").text
+    assert '<option value="1" selected>First half · GW1–19</option>' in text
+    assert '<div data-choice="1" >' in text and '<div data-choice="2" hidden>' in text
+    assert "The second set of chips arrives in GW20." in text
+    assert "js/table_choice.js" in text
+
+    text = c.get("/scoring_info?chips=2").text  # what the Show button sends without JavaScript
+    assert '<option value="2" selected>Second half · GW20–' in text
+    assert '<div data-choice="1" hidden>' in text
+
+    assert '<option value="1" selected>' in c.get("/scoring_info?chips=nope").text

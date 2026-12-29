@@ -1,5 +1,7 @@
 {% extends "base.html" %}
-{% from "_macros.html" import data_table %}
+{% from "_macros.html" import data_table, table_choice %}
+
+{% macro card(table) %}{{ table_choice(table) if table.options is defined else data_table(table) }}{% endmacro %}
 
 {% block title %}{{ title }} · {{ site_name }}{% endblock %}
 
@@ -9,12 +11,16 @@
 </div>
 
 <div class="table-grid">
-  {% for table in tables %}{{ data_table(table) }}{% endfor %}
+  {% for table in tables %}{{ card(table) }}{% endfor %}
 </div>
 
 {% if wide_tables %}
 <div class="table-grid table-grid-wide">
-  {% for table in wide_tables %}{{ data_table(table) }}{% endfor %}
+  {% for table in wide_tables %}{{ card(table) }}{% endfor %}
 </div>
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/table_choice.js').path }}" defer></script>
 {% endblock %}

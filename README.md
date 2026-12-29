@@ -4,7 +4,7 @@ A website for a Fantasy Premier League classic league. It shows:
 
 - **Home**: the best and worst score of any gameweek (the current one by default). Each manager's squad for that week opens underneath, with points, captain and auto-subs, and a "Roast Me" section has Claude roast the week's worst manager.
 - **League Tables**: the standings, form over the last five finished gameweeks, and a projected final table if that form continues.
-- **Scoring Info**: each manager's best gameweek, points left on the bench, chip scores and the top scorer of every gameweek.
+- **Scoring Info**: each manager's best gameweek, points left on the bench, chip scores for each half of the season (chips reset at GW20) and the top scorer of every gameweek.
 - **Season Tracker**: an interactive chart of everyone's league position, week by week.
 
 All data comes from the public FPL API, so the site needs no keys or logins. It's a small FastAPI app that renders Jinja templates. It used to be a Streamlit app.

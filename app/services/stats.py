@@ -19,6 +19,11 @@ CHIP_LABELS = {
     "3xc": "Triple Captain",
 }
 
+# Managers get every chip twice: one set to play in GW1-19 and a fresh set from
+# GW20 (FPL's bootstrap-static "chips" list gives these windows).
+SECOND_CHIP_SET_FROM = 20
+CHIP_NOTE = "Chip-week points after transfer hits, ranked by points per chip"
+
 
 @dataclass(frozen=True)
 class Column:
@@ -35,6 +40,28 @@ class Table:
     rows: list[dict]
     note: str = ""
     empty_message: str = "No gameweeks played yet."
+
+
+@dataclass
+class TableOption:
+    value: str
+    label: str
+    table: Table
+
+
+@dataclass
+class TableChoice:
+    """One card holding versions of a table, with a dropdown to pick between them.
+
+    `param` is the query parameter that picks a version when the page loads.
+    """
+
+    title: str
+    param: str
+    label: str
+    options: list[TableOption]
+    selected: str
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -216,19 +243,29 @@ class LeagueStats:
     def bench_peak_table(self) -> Table:
         return self._peak_table("bench", "Most Points Left on the Bench", "Points")
 
-    def chip_table(self) -> Table:
-        """Points scored in each chip week (gameweek points minus transfer hits).
+    @property
+    def current_chip_half(self) -> int:
+        """1 while the first set of chips is in play (GW1-19), 2 from GW20."""
+        return 2 if (self.current_gw or 0) >= SECOND_CHIP_SET_FROM else 1
 
-        Each chip can be played once per half-season, so a manager can have
-        two scores per chip type.
-        """
+    def chip_half_gws(self, half: int) -> tuple[int, int]:
+        if half == 1:
+            return 1, SECOND_CHIP_SET_FROM - 1
+        return SECOND_CHIP_SET_FROM, max(self.season_length, SECOND_CHIP_SET_FROM)
+
+    def chip_table(self, half: int) -> Table:
+        """Points scored in each chip week of one half of the season
+        (gameweek points minus transfer hits)."""
+        first, last = self.chip_half_gws(half)
         net = self.gameweeks.assign(net=self.gameweeks["points"] - self.gameweeks["hits"])
         net_by_gw = {(r.entry, r.gw): int(r.net) for r in net.itertuples()}
 
         rows = []
         for m in self.managers:
             uses = sorted(
-                (c["event"], c["name"]) for c in self.histories.get(m.entry, {}).get("chips", [])
+                (c["event"], c["name"])
+                for c in self.histories.get(m.entry, {}).get("chips", [])
+                if first <= c["event"] <= last
             )
             row = {**self._manager_cells(m.entry), **{chip: [] for chip in CHIP_LABELS}}
             scores = []
@@ -245,9 +282,16 @@ class LeagueStats:
             row["average"] = round(sum(scores) / len(scores), 1) if scores else None
             rows.append(row)
 
+        if not any(row["used"] for row in rows):
+            rows = []
         rows = self._with_positions(rows, "average")
         for row in rows:
             row["average"] = "–" if row["average"] is None else f"{row['average']:.1f}"
+
+        if half == 2 and self.current_chip_half == 1:
+            empty = f"The second set of chips arrives in GW{SECOND_CHIP_SET_FROM}."
+        else:
+            empty = f"No chips played in GW{first}–{last} yet."
         return Table(
             title="Chip Scores",
             columns=[
@@ -259,8 +303,24 @@ class LeagueStats:
                 Column("average", "Per chip", numeric=True),
             ],
             rows=rows,
-            note="Chip-week points after transfer hits, ranked by points per chip",
-            empty_message="No managers in this league yet.",
+            note=CHIP_NOTE,
+            empty_message=empty if self.managers else "No managers in this league yet.",
+        )
+
+    def chip_tables(self, half: int | None = None) -> TableChoice:
+        """Chip scores with a dropdown for each half of the season; the
+        current half unless `half` picks one."""
+        options = []
+        for h, name in ((1, "First half"), (2, "Second half")):
+            first, last = self.chip_half_gws(h)
+            options.append(TableOption(str(h), f"{name} · GW{first}–{last}", self.chip_table(h)))
+        return TableChoice(
+            title="Chip Scores",
+            param="chips",
+            label="Which chips",
+            options=options,
+            selected=str(half if half in (1, 2) else self.current_chip_half),
+            note=CHIP_NOTE,
         )
 
     def top_score_per_gw_table(self) -> Table:
