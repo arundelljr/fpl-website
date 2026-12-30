@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import data_table, table_choice %}
+
+{% block title %}Scouting Report · {{ site_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Scouting Report</h1>
+  <p class="page-subtitle">
+    Who we've picked, captained and missed{% if scouting and scouting.gws %}, {{ scouting.gw_range }}{% endif %}
+  </p>
+</div>
+
+{% if scouting is none %}
+<div class="alert alert-warn" role="status">Couldn't get everyone's squads from FPL just now. Try again in a minute.</div>
+{% else %}
+<p class="scouting-intro">
+  <strong>Gained on the league</strong> is what a player earned you minus what they earned the average manager
+  here. If everyone owns a player, nobody gains. If only you own one who scores 10, you gain about 9, and
+  captaining doubles it. Only gameweeks with final scores count.
+</p>
+
+<div class="table-grid table-grid-wide">
+  {{ data_table(scouting.differentials_table()) }}
+  {{ data_table(scouting.weekly_differentials_table()) }}
+</div>
+
+<div class="table-grid table-grid-halves">
+  {{ data_table(scouting.most_selected_table()) }}
+  {{ data_table(scouting.most_captained_table()) }}
+</div>
+
+<div class="table-grid table-grid-halves">
+  {{ data_table(scouting.captain_regret_table()) }}
+  {{ data_table(scouting.got_away_table()) }}
+</div>
+
+<div class="table-grid table-grid-halves">
+  {{ table_choice(transfers) }}
+  {{ data_table(scouting.hivemind_table()) }}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/table_choice.js').path }}" defer></script>
+{% endblock %}

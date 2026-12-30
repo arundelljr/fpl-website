@@ -16,11 +16,13 @@ from fastapi.templating import Jinja2Templates
 
 from app.config import settings
 from app.services import fpl_api
+from app.services.archive import ArchiveIncomplete, GameweekArchive
 from app.services.fpl_api import FPLDataUnavailable, Snapshot
 from app.services.roast import Roaster, build_prompt, claude_writer
+from app.services.scouting import Scouting
 from app.services.squads import SquadCache
 from app.services.stats import LeagueStats
-from app.services.storage import LocalStore, make_store
+from app.services.storage import JSONStore, LocalStore, make_store
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger(__name__)
@@ -45,14 +47,19 @@ PAGES = {
     "/league_tables": "league_tables",
     "/scoring_info": "scoring_info",
     "/season_tracker": "season_tracker",
+    "/scouting_report": "scouting_report",
 }
 
-def _make_roaster() -> Roaster:
+
+def _make_store() -> JSONStore:
     try:
-        store = make_store(settings.ROAST_BUCKET, settings.ROAST_DIR)
+        return make_store(settings.ROAST_BUCKET, settings.ROAST_DIR)
     except Exception:
-        log.exception("Couldn't open the roast bucket; saving roasts locally instead")
-        store = LocalStore(settings.ROAST_DIR)
+        log.exception("Couldn't open the bucket; saving data locally instead")
+        return LocalStore(settings.ROAST_DIR)
+
+
+def _make_roaster(store: JSONStore) -> Roaster:
     writer = None
     if settings.ROASTS_ENABLED:
         try:
@@ -62,8 +69,10 @@ def _make_roaster() -> Roaster:
     return Roaster(store=store, writer=writer, model=settings.ROAST_MODEL)
 
 
-roaster = _make_roaster()
+store = _make_store()
+roaster = _make_roaster(store)
 squads = SquadCache(ttl=settings.CACHE_TTL_SECONDS)
+archive = GameweekArchive(store, settings.LEAGUE_ID)
 
 REFRESH_MESSAGES = {
     "done": ("ok", "Data refreshed from FPL."),
@@ -81,7 +90,31 @@ def build_stats(snapshot: Snapshot) -> LeagueStats:
         events=snapshot.events,
         histories=snapshot.histories,
         form_window=settings.FORM_WINDOW,
+        players=snapshot.players,
     )
+
+
+async def _scouting(stats: LeagueStats, gws: dict[int, set[int]]) -> Scouting:
+    """The Scouting Report's stats over some finished gameweeks
+    ({gameweek: entries of the managers who played it}).
+
+    Raises ArchiveIncomplete if FPL can't be reached for squads not saved yet.
+    """
+    gameweeks = await archive.load(gws, transport=fpl_api.cache.transport)
+    return Scouting(stats.managers, stats.players, gameweeks)
+
+
+async def _week_differential(stats: LeagueStats, summary: dict) -> dict:
+    """The home page's differential of the week: {"state": ..., "picks": [...]}."""
+    if not summary["final"]:
+        return {"state": "waiting", "picks": []}
+    gw = summary["gw"]
+    try:
+        scouting = await _scouting(stats, {gw: stats.final_gw_entries().get(gw, set())})
+    except ArchiveIncomplete:
+        return {"state": "unavailable", "picks": []}
+    picks = scouting.week_differential(gw)
+    return {"state": "ready" if picks else "none", "picks": picks}
 
 
 def _status(stats: LeagueStats, snapshot: Snapshot) -> dict:
@@ -147,6 +180,7 @@ async def home(request: Request, gw: str | None = None):
             "gw_options": stats.gameweek_options(),
             "roast": saved,
             "roast_state": _roast_state(summary, saved) if summary else None,
+            "differential": await _week_differential(stats, summary) if summary else None,
         }
 
     return await _render(request, "home.html", context)
@@ -172,7 +206,13 @@ async def roast(gw: int):
             [m["entry"] for m in worst], gw, transport=fpl_api.cache.transport
         )
         league = {m["entry"]: stats.league_context(gw, m["entry"]) for m in worst}
-        prompt = build_prompt(snapshot.league_name, summary, detail, snapshot.players, league)
+        try:
+            scouting = await _scouting(stats, stats.final_gw_entries(up_to=gw))
+            season = {m["entry"]: scouting.season_facts(m["entry"]) for m in worst}
+        except ArchiveIncomplete:
+            log.warning("Roasting GW%s without the season's squads", gw)
+            season = {}
+        prompt = build_prompt(snapshot.league_name, summary, detail, snapshot.players, league, season)
         return prompt, [m["name"] for m in worst]
 
     result = await roaster.get_or_write(snapshot.league_id, gw, make_prompt)
@@ -232,6 +272,18 @@ async def scoring_info(request: Request, chips: str | None = None):
             "wide_tables": [stats.chip_tables(half), stats.top_score_per_gw_table()],
         },
     )
+
+
+@app.get("/scouting_report", response_class=HTMLResponse)
+async def scouting_report(request: Request, transfers: str | None = None):
+    async def context(stats: LeagueStats) -> dict:
+        try:
+            scouting = await _scouting(stats, stats.final_gw_entries())
+        except ArchiveIncomplete:
+            return {"scouting": None}
+        return {"scouting": scouting, "transfers": scouting.transfer_tables(transfers)}
+
+    return await _render(request, "scouting_report.html", context)
 
 
 @app.get("/season_tracker", response_class=HTMLResponse)

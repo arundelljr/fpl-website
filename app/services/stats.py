@@ -31,6 +31,7 @@ class Column:
     label: str
     numeric: bool = False
     sub_key: str | None = None  # optional second, muted line in the same cell
+    wrap: bool = False  # let long text wrap instead of widening the table
 
 
 @dataclass
@@ -76,6 +77,18 @@ class Manager:
 
 POS = Column("pos", "#", numeric=True)
 MANAGER = Column("manager", "Manager", sub_key="team")
+MANAGER_NAME = Column("manager", "Manager")
+
+
+def rank_rows(rows: list[dict], key: str) -> list[dict]:
+    """Sort rows by `key` (high first) and add a "pos" with ties sharing a position."""
+    rows = sorted(rows, key=lambda r: (r[key] is None, -(r[key] or 0)))
+    previous, pos = object(), 0
+    for i, row in enumerate(rows, start=1):
+        if row[key] != previous:
+            pos, previous = i, row[key]
+        row["pos"] = pos if row[key] is not None else "–"
+    return rows
 
 
 @dataclass
@@ -85,6 +98,7 @@ class LeagueStats:
     events: list[dict]
     histories: dict[int, dict]
     form_window: int = 5
+    players: dict[int, dict] = field(default_factory=dict)  # FPL player id -> name, team, pos, owned
 
     managers: list[Manager] = field(init=False)
     gameweeks: pd.DataFrame = field(init=False)
@@ -149,17 +163,6 @@ class LeagueStats:
         agg = df.groupby("entry")[column].agg(how)
         return agg.reindex([m.entry for m in self.managers])
 
-    @staticmethod
-    def _with_positions(rows: list[dict], key: str) -> list[dict]:
-        """Sort rows by `key` (high first) and add a "pos" with ties sharing a position."""
-        rows = sorted(rows, key=lambda r: (r[key] is None, -(r[key] or 0)))
-        previous, pos = object(), 0
-        for i, row in enumerate(rows, start=1):
-            if row[key] != previous:
-                pos, previous = i, row[key]
-            row["pos"] = pos if row[key] is not None else "–"
-        return rows
-
     def _peak_table(self, column: str, title: str, value_label: str) -> Table:
         df = self.gameweeks.sort_values(["entry", column, "gw"], ascending=[True, False, True])
         best = df.drop_duplicates("entry")  # earliest gameweek wins a tie, as before
@@ -170,7 +173,7 @@ class LeagueStats:
         return Table(
             title=title,
             columns=[POS, MANAGER, Column("value", value_label, numeric=True), Column("gw", "GW", numeric=True)],
-            rows=self._with_positions(rows, "value"),
+            rows=rank_rows(rows, "value"),
         )
 
     @property
@@ -203,7 +206,7 @@ class LeagueStats:
         return Table(
             title=f"Form (last {self.form_window} GWs)",
             columns=[POS, MANAGER, Column("points", "Points", numeric=True)],
-            rows=self._with_positions(rows, "points") if gws else [],
+            rows=rank_rows(rows, "points") if gws else [],
             note=_gw_range(gws),
             empty_message="No finished gameweeks yet.",
         )
@@ -223,7 +226,7 @@ class LeagueStats:
         return Table(
             title="Projected Final Total",
             columns=[POS, MANAGER, Column("per_gw", "Form/GW", numeric=True), Column("projection", "Projected", numeric=True)],
-            rows=self._with_positions(rows, "projection") if gws else [],
+            rows=rank_rows(rows, "projection") if gws else [],
             note=f"Current total + last-{self.form_window}-GW average × {remaining} GWs left",
             empty_message="No finished gameweeks yet.",
         )
@@ -237,7 +240,7 @@ class LeagueStats:
         return Table(
             title="Total Points Left on the Bench",
             columns=[POS, MANAGER, Column("bench", "Points", numeric=True)],
-            rows=self._with_positions(rows, "bench"),
+            rows=rank_rows(rows, "bench"),
         )
 
     def bench_peak_table(self) -> Table:
@@ -284,7 +287,7 @@ class LeagueStats:
 
         if not any(row["used"] for row in rows):
             rows = []
-        rows = self._with_positions(rows, "average")
+        rows = rank_rows(rows, "average")
         for row in rows:
             row["average"] = "–" if row["average"] is None else f"{row['average']:.1f}"
 
@@ -379,6 +382,13 @@ class LeagueStats:
 
     def manager(self, entry: int) -> Manager | None:
         return self._by_entry.get(entry)
+
+    def final_gw_entries(self, up_to: int | None = None) -> dict[int, set[int]]:
+        """Gameweeks with final scores (up to `up_to`), each with the managers who played it."""
+        df = self.gameweeks[self.gameweeks["gw"].isin(self.final_gws)]
+        if up_to is not None:
+            df = df[df["gw"] <= up_to]
+        return {int(gw): {int(e) for e in group["entry"]} for gw, group in df.groupby("gw")}
 
     def played_in(self, entry: int, gw: int) -> bool:
         """Whether a manager in this league has a score for the gameweek."""

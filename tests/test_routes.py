@@ -3,17 +3,20 @@ from fastapi.testclient import TestClient
 
 from app import main
 from app.services import fpl_api
+from app.services.archive import GameweekArchive
 from app.services.fpl_api import SnapshotCache
 from app.services.squads import SquadCache
+from app.services.storage import LocalStore
 from tests.conftest import fpl_transport
 
 
 @pytest.fixture
-def client(monkeypatch):
+def client(monkeypatch, tmp_path):
     def use(transport):
         cache = SnapshotCache(league_id=99, ttl=900, refresh_cooldown=60, retry_after_error=60, transport=transport)
         monkeypatch.setattr(fpl_api, "cache", cache)
         monkeypatch.setattr(main, "squads", SquadCache(ttl=900))
+        monkeypatch.setattr(main, "archive", GameweekArchive(LocalStore(tmp_path / "archive"), league_id=99))
         main.build_stats.cache_clear()
         return TestClient(main.app)
 
@@ -27,6 +30,7 @@ def client(monkeypatch):
         ("/league_tables", "Projected Final Total"),
         ("/scoring_info", "46 (GW2), 40 (GW4)"),
         ("/season_tracker", 'id="rank-data"'),
+        ("/scouting_report", "Captain Regret"),
     ],
 )
 def test_pages_render(client, path, expected):
@@ -181,3 +185,43 @@ def test_chip_scores_have_a_half_season_dropdown(client):
     assert '<div data-choice="1" hidden>' in text
 
     assert '<option value="1" selected>' in c.get("/scoring_info?chips=nope").text
+
+
+def test_scouting_report_covers_the_final_gameweeks(client, tmp_path):
+    c = client(fpl_transport())
+    text = c.get("/scouting_report").text
+    assert "Who we've picked, captained and missed, GW1–4" in text
+    for title in ["Differentials of the Season", "Differential of the Week", "Most Selected", "Most Captained",
+                  "The One That Got Away", "Transfers", "Hivemind"]:
+        assert f'<h2 class="card-title">{title}</h2>' in text
+    # Everyone has the same squad in the test data: Haaland is in all of them
+    assert "100%" in text and "No low-owned player has gained anyone points yet." in text
+    saved = sorted(p.name for p in (tmp_path / "archive/gameweeks/league-99").iterdir())
+    assert saved == ["gw-01.json", "gw-02.json", "gw-03.json", "gw-04.json"]  # not GW5, still in progress
+
+    assert '<option value="worst" selected>Worst</option>' in c.get("/scouting_report?transfers=worst").text
+
+
+def test_scouting_report_says_so_when_fpl_fails(client):
+    c = client(fpl_transport())
+    c.get("/")  # the league data loads fine...
+    fpl_api.cache.transport = fpl_transport(fail=True)  # ...then FPL goes down before any squads are saved
+    response = c.get("/scouting_report")
+    assert response.status_code == 200
+    assert "get everyone's squads from FPL just now" in response.text
+
+
+def test_home_shows_the_differential_of_the_week_once_final(site):
+    c = site(FakeWriter())
+    assert "Nobody gained on the league from a low-owned player this week." in c.get("/?gw=4").text
+    assert "Picked once this gameweek's final scores are confirmed." in c.get("/").text  # GW5 is live
+
+
+def test_roast_gets_the_season_so_far(site):
+    writer = FakeWriter()
+    site(writer).get("/roast/2")
+    prompt = writer.prompts[0]
+    assert "Alice's season so far (GW1–2), from every squad they picked:" in prompt
+    # Raya (6) beat captain Haaland (2) in both weeks: 4 lost each time
+    assert "- Captaincy: 8 pts lost by not giving the armband to the best player in their XI, the most in the league" in prompt
+    assert "- Worst captaincy call: GW1, the armband on Haaland (2 pts) while Raya scored 6." in prompt

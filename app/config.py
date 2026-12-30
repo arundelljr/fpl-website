@@ -43,9 +43,10 @@ class Settings:
     )
     ROAST_MODEL: str = os.environ.get("ROAST_MODEL", "claude-opus-5-6")
 
-    # Where generated roasts are saved so each gameweek is written once.
-    # Set ROAST_BUCKET (a Cloud Storage bucket name) on Cloud Run; without it
-    # roasts go to a local folder, which Cloud Run wipes on every restart.
+    # Where generated roasts, and every squad from gameweeks with final scores,
+    # are saved so each is written or fetched once. Set ROAST_BUCKET (a Cloud
+    # Storage bucket name) on Cloud Run; without it they go to a local folder,
+    # which Cloud Run wipes on every restart.
     ROAST_BUCKET: str = os.environ.get("ROAST_BUCKET", "")
     ROAST_DIR: str = os.environ.get("ROAST_DIR", ".data")
 

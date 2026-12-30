@@ -78,6 +78,34 @@
   </div>
   {% endcall %}
 </div>
+
+{% if differential and differential.state != "unavailable" %}
+<section class="card diff-card">
+  <p class="gw-card-label">🎯 Differential of the week</p>
+  {% if differential.state == "ready" %}
+    {% for d in differential.picks %}
+    <div class="diff-pick">
+      <div class="diff-text">
+        <p class="diff-player">{{ d.player }} <span class="diff-club">{{ d.club }} {{ d.pos }}</span></p>
+        <p class="diff-detail">
+          {{ d.points }} pts{% if d.captained %} (captained){% endif %} for {{ d.managers }} ·
+          owned by {{ "nobody else" if d.owners == 1 else d.owners ~ " of " ~ d.of ~ " of us" }}
+        </p>
+      </div>
+      <div class="gw-score">
+        <span class="gw-score-value">{{ d.gained }}</span>
+        <span class="gw-score-unit">on the league</span>
+      </div>
+    </div>
+    {% endfor %}
+  {% elif differential.state == "none" %}
+    <p class="muted">Nobody gained on the league from a low-owned player this week.</p>
+  {% else %}
+    <p class="muted">Picked once this gameweek's final scores are confirmed.</p>
+  {% endif %}
+  <p class="diff-link"><a href="/scouting_report">More in the Scouting Report</a></p>
+</section>
+{% endif %}
 {% else %}
 <p class="muted">No gameweek scores yet. Check back after the first deadline.</p>
 {% endif %}

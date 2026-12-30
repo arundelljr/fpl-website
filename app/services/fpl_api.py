@@ -73,7 +73,13 @@ def _players(bootstrap: dict) -> dict[int, dict]:
     teams = {t["id"]: t["short_name"] for t in bootstrap.get("teams", [])}
     positions = {t["id"]: t["singular_name_short"] for t in bootstrap.get("element_types", [])}
     return {
-        p["id"]: {"name": p["web_name"], "team": teams.get(p["team"], "?"), "pos": positions.get(p["element_type"], "?")}
+        p["id"]: {
+            "name": p["web_name"],
+            "team": teams.get(p["team"], "?"),
+            "pos": positions.get(p["element_type"], "?"),
+            # Share of all FPL managers who own the player today, in %
+            "owned": float(p.get("selected_by_percent") or 0),
+        }
         for p in bootstrap.get("elements", [])
     }
 
@@ -132,6 +138,26 @@ async def fetch_picks(entry: int, gw: int, transport: httpx.AsyncBaseTransport |
     """One manager's 15 picks for a gameweek, after any automatic substitutions."""
     async with _client(transport) as client:
         return await _get_json(client, f"/entry/{entry}/event/{gw}/picks/")
+
+
+async def fetch_squads(
+    gw: int, entries: list[int], transport: httpx.AsyncBaseTransport | None = None
+) -> tuple[dict[int, int], dict[int, dict]]:
+    """Every player's points in a gameweek, and some managers' picks for it."""
+    async with _client(transport) as client:
+        live, picks = await asyncio.gather(
+            _get_json(client, f"/event/{gw}/live/"),
+            asyncio.gather(*(_get_json(client, f"/entry/{e}/event/{gw}/picks/") for e in entries)),
+        )
+    points = {el["id"]: int(el["stats"]["total_points"]) for el in live["elements"]}
+    return points, dict(zip(entries, picks))
+
+
+async def fetch_transfers(entries: list[int], transport: httpx.AsyncBaseTransport | None = None) -> dict[int, list[dict]]:
+    """Every transfer each manager has made this season."""
+    async with _client(transport) as client:
+        transfers = await asyncio.gather(*(_get_json(client, f"/entry/{e}/transfers/") for e in entries))
+    return dict(zip(entries, transfers))
 
 
 class SnapshotCache:

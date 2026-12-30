@@ -441,6 +441,20 @@ a { color: var(--accent); }
   .roast-loading { animation: none; }
 }
 
+/* Differential of the week, under the best/worst cards */
+.diff-card { margin-bottom: 2rem; border-top: 3px solid var(--accent); }
+
+.diff-pick { display: flex; align-items: center; gap: 1rem; }
+.diff-pick + .diff-pick { margin-top: 0.9rem; }
+.diff-text { flex: 1; min-width: 0; }
+.diff-player { margin: 0; font-weight: 650; font-size: 1.1rem; }
+.diff-club { margin-left: 0.2rem; color: var(--text-muted); font-size: 0.8rem; font-weight: 500; letter-spacing: 0.03em; }
+.diff-detail { margin: 0.1rem 0 0; color: var(--text-secondary); font-size: 0.85rem; }
+.diff-link { margin: 0.9rem 0 0; font-size: 0.85rem; font-weight: 600; }
+.diff-link a { text-decoration: none; }
+.diff-link a::after { content: " →"; }
+.diff-link a:hover { text-decoration: underline; }
+
 /* ── Tables ─────────────────────────────────────────────────────────────── */
 .table-grid {
   display: grid;
@@ -451,10 +465,21 @@ a { color: var(--accent); }
 
 .table-grid + .table-grid { margin-top: 1.25rem; }
 .table-grid-wide { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); }
+.table-grid-halves { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 @media (max-width: 900px) {
-  .table-grid-wide { grid-template-columns: 1fr; }
+  .table-grid-wide,
+  .table-grid-halves { grid-template-columns: 1fr; }
 }
+
+.scouting-intro {
+  max-width: 68ch;
+  margin: -0.5rem 0 1.5rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.scouting-intro strong { color: var(--text-primary); }
 
 .table-wrapper { overflow-x: auto; }
 
@@ -498,6 +523,7 @@ a { color: var(--accent); }
 }
 
 .table td.pos { color: var(--text-muted); width: 2.5rem; }
+.table td.wrap { white-space: normal; min-width: 9rem; }
 
 .cell-sub {
   display: block;

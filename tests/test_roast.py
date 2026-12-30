@@ -168,3 +168,14 @@ def test_standing_says_level_for_a_tie():
     }
     line = _standing_lines({"first_name": "Joe"}, league)[0]
     assert line == "Where Joe stands now: 6 of 13, 73 pts behind the leader, Tim, level with Harry (6), 8 pts ahead of Ben (8)."
+
+
+@pytest.mark.parametrize("rank, words", [(1, "the most in the league"), (3, "the 3rd most of 13"), (13, "the fewest in the league")])
+def test_season_lines_place_captain_regret_in_the_league(rank, words):
+    from app.services.roast import _season_lines
+
+    facts = {"gws": "GW1–17", "captain_lost": 57, "captain_lost_rank": rank, "managers": 13, "captain_right": 5, "weeks": 17}
+    lines = _season_lines("Ben", facts)
+    assert lines[0] == "Ben's season so far (GW1–17), from every squad they picked:"
+    assert lines[1] == f"- Captaincy: 57 pts lost by not giving the armband to the best player in their XI, {words}; the right call in 5 of 17 gameweeks."
+    assert len(lines) == 2  # no worst call, transfer, costly player or differential to report

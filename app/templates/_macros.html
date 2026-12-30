@@ -50,7 +50,7 @@
         {% for row in table.rows %}
         <tr>
           {% for col in table.columns %}
-          <td class="{% if col.numeric %}num{% endif %}{% if col.key == 'pos' %} pos{% endif %}">
+          <td class="{% if col.numeric %}num{% endif %}{% if col.key == 'pos' %} pos{% endif %}{% if col.wrap %} wrap{% endif %}">
             {{ row[col.key] }}
             {% if col.sub_key and row[col.sub_key] %}<span class="cell-sub">{{ row[col.sub_key] }}</span>{% endif %}
           </td>
